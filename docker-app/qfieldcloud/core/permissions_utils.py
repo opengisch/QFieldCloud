@@ -57,7 +57,7 @@ def user_eq(user1: QfcUser, user2: QfcUser) -> bool:
     return user1.pk == user2.pk
 
 
-def _project_for_owner(user: QfcUser, project: Project, skip_invalid: bool):
+def _project_for_owner_qs(user: QfcUser, project: Project, skip_invalid: bool):
     return (
         Project.objects.slim()
         .for_user(user, skip_invalid)
@@ -81,7 +81,7 @@ def user_has_project_roles(
     skip_invalid: bool = False,
 ):
     return (
-        _project_for_owner(user, project, skip_invalid)
+        _project_for_owner_qs(user, project, skip_invalid)
         .filter(user_role__in=roles)
         .exists()
     )
@@ -106,7 +106,7 @@ def check_user_has_project_role_origins(
     user: QfcUser, project: Project, origins: list[ProjectRoleOrigins]
 ) -> Literal[True]:
     if (
-        _project_for_owner(user, project, skip_invalid=False)
+        _project_for_owner_qs(user, project, skip_invalid=False)
         .filter(user_role_origin__in=origins)
         .exists()
     ):
