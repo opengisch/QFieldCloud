@@ -46,5 +46,5 @@ Pillow==13.0.0
 psycopg2==2.9.13
 pymemcache==4.0.0
 pyproj==3.8.0
-sentry-sdk==2.74.0
+sentry-sdk==3.0.1
 stripe==4.2.0
