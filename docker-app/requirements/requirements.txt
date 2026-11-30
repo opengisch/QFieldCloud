@@ -78,7 +78,7 @@ django-allauth[socialaccount]==65.21.1
     # via -r requirements.in
 django-auditlog==3.4.2
     # via -r requirements.in
-django-axes==9.0.0
+django-axes==9.1.0
     # via -r requirements.in
 django-bootstrap4==26.3
     # via -r requirements.in
