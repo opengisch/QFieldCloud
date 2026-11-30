@@ -104,7 +104,7 @@ django-extensions==4.1
     # via -r requirements.in
 django-fernet-encrypted-fields==0.4.0
     # via -r requirements.in
-django-filter==26.1
+django-filter==26.2
     # via -r requirements.in
 django-invitations==2.1.0
     # via -r requirements.in
