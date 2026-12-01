@@ -9,6 +9,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/2.2/ref/settings/
 """
 
+import logging
 import os
 from datetime import datetime, timedelta
 
@@ -16,6 +17,7 @@ import sentry_sdk
 from django.templatetags.static import static
 from django.urls import reverse_lazy
 from sentry_sdk.integrations.django import DjangoIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration
 from unfold.contrib.constance.settings import UNFOLD_CONSTANCE_ADDITIONAL_FIELDS
 
 from qfieldcloud.settings_utils import (
@@ -454,7 +456,19 @@ if SENTRY_DSN:
 
     sentry_sdk.init(
         dsn=SENTRY_DSN,
-        integrations=[DjangoIntegration()],
+        integrations=[
+            DjangoIntegration(),
+            # Since sentry-sdk 3.x, the logging integration is no longer enabled by default.
+            # CF https://docs.sentry.io/platforms/python/migration/2.x-to-3.x#logging-and-loguru
+            LoggingIntegration(
+                # no log records are sent as Sentry events
+                level=None,
+                # only ERROR+ log records create Sentry events
+                event_level=logging.ERROR,
+                # INFO+ log records are recorded as breadcrumbs
+                breadcrumb_level=logging.INFO,
+            ),
+        ],
         server_name=QFIELDCLOUD_HOST,
         #
         # Sentry sample rate between 0 and 1. Read more on https://docs.sentry.io/platforms/python/configuration/sampling/ .
