@@ -460,9 +460,13 @@ if SENTRY_DSN:
         # Sentry sample rate between 0 and 1. Read more on https://docs.sentry.io/platforms/python/configuration/sampling/ .
         sample_rate=SENTRY_SAMPLE_RATE,
         #
-        # If you wish to associate users to errors (assuming you are using
-        # django.contrib.auth) you may enable sending PII data.
-        send_default_pii=True,
+        # sentry-sdk 3.x replaced `send_default_pii` with `data_collection`,
+        # Local variables in stack frames are no longer scrubbed by default,
+        # so keep filtering the sensitive ones.
+        # CF https://docs.sentry.io/platforms/python/migration/2.x-to-3.x#scrubbing-local-variables
+        data_collection={
+            "stack_frame_variables": {"mode": "denylist"},
+        },
         #
         # Filter some of the exception which we do not want to see on Sentry. Read more on https://docs.sentry.io/platforms/python/configuration/filtering/ .
         before_send=before_send,
