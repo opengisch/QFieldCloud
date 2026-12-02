@@ -16,7 +16,7 @@ import requests
 import sentry_sdk
 from constance import config
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import DatabaseError, transaction
 from django.forms.models import model_to_dict
 from django.utils import timezone
 from qfieldcloud.authentication.models import AuthToken
@@ -381,7 +381,7 @@ class JobRun:
                     )
 
                 self.job.save(update_fields=["status", "feedback", "finished_at"])
-            except IntegrityError as err:
+            except DatabaseError as err:
                 logger.error(
                     "Failed to handle exception and update the job status", exc_info=err
                 )
