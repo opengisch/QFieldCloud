@@ -182,7 +182,7 @@ services:
   memcached:
     image: memcached:1
     expose:
-      - "11211:11211"
+      - "11211"
 
 volumes:
   static_volume:
