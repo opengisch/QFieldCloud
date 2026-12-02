@@ -7,8 +7,8 @@ from django.utils import timezone
 
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.admin import QFieldCloudModelAdmin, qfc_admin_site
-from qfieldcloud.core.admin_dashboards.active_users import ActiveUsersByClientTypeCard
 from qfieldcloud.core.admin_dashboards.base import DashboardEntry
+from qfieldcloud.core.admin_dashboards.cards import ActiveUsersByClientTypeCard
 
 if TYPE_CHECKING:
     from django_stubs_ext import StrOrPromise
