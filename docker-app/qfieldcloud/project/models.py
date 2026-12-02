@@ -611,7 +611,7 @@ class Project(models.Model):
             acquired_by: The person acquiring the lock.
             is_explicit: Whether the lock is explicit.
         """
-        if self.is_locked():
+        if self.is_locked() and self.lock_acquired_by != acquired_by:
             raise exceptions.ProjectAlreadyLockedError()
 
         self.lock_acquired_by = acquired_by
