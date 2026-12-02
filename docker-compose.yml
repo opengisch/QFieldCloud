@@ -10,7 +10,6 @@ services:
     build:
       context: ./docker-app
       target: webserver_runtime
-      network: host
     restart: unless-stopped
     command: >
       gunicorn
@@ -137,7 +136,6 @@ services:
   qgis:
     build:
       context: ./docker-qgis
-      network: host
       args:
         DEBUG_BUILD: ${DEBUG}
     tty: true
@@ -149,7 +147,6 @@ services:
     <<: *default-django
     build:
       context: ./docker-app
-      network: host
       target: worker_wrapper_runtime
     command: python manage.py dequeue
     user: root # TODO change me to least privileged docker-capable user on the host (/!\ docker users!=hosts users, use UID rather than username)
