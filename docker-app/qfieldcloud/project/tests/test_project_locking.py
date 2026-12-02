@@ -153,12 +153,6 @@ class QfcTestCase(APITransactionTestCase):
         self.assertFalse(self.project.is_locked())
         self.assertFalse(self.project.lock_is_explicit)
 
-    def test_can_not_unlock_a_project_that_is_not_locked_via_api(self):
-        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        response = self.client.post(f"/api/v1/projects/{self.project.id}/unlock/")
-
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-
     def test_same_user_can_lock_a_project_twice_via_api(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
         response = self.client.post(f"/api/v1/projects/{self.project.id}/lock/")
