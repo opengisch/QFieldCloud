@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
     dependencies = [
         ("core", "0115_alter_person_remaining_invitations"),
         ("filestorage", "0009_alter_file_project"),
-        ("project", "0019_alter_project_is_public"),
+        ("project", "0020_remove_project_fs_migration_internal_fields"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
