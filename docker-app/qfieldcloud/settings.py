@@ -458,8 +458,7 @@ if SENTRY_DSN:
         dsn=SENTRY_DSN,
         integrations=[
             DjangoIntegration(),
-            # Since sentry-sdk 3.x, the logging integration is no longer enabled by default.
-            # CF https://docs.sentry.io/platforms/python/migration/2.x-to-3.x#logging-and-loguru
+            # see https://docs.sentry.io/platforms/python/integrations/logging/#behavior
             LoggingIntegration(
                 # no log records are sent as Sentry events
                 level=None,
@@ -474,10 +473,7 @@ if SENTRY_DSN:
         # Sentry sample rate between 0 and 1. Read more on https://docs.sentry.io/platforms/python/configuration/sampling/ .
         sample_rate=SENTRY_SAMPLE_RATE,
         #
-        # sentry-sdk 3.x replaced `send_default_pii` with `data_collection`,
-        # Local variables in stack frames are no longer scrubbed by default,
-        # so keep filtering the sensitive ones.
-        # CF https://docs.sentry.io/platforms/python/migration/2.x-to-3.x#scrubbing-local-variables
+        # See https://docs.sentry.io/platforms/python/configuration/options/#data_collection
         data_collection={
             "stack_frame_variables": {"mode": "denylist"},
         },
