@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TypedDict
 
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django_stubs_ext import StrOrPromise
@@ -16,6 +16,7 @@ from qfieldcloud.core.admin_dashboards.base import (
 )
 from qfieldcloud.core.admin_dashboards.periods_utils import get_period_start
 from qfieldcloud.core.models import Job, Person, User
+from qfieldcloud.core.templatetags.filters import filesizeformat10
 from qfieldcloud.project.models import Project
 
 # Pre assign colors for each job type, the colors are defined in `qfc_admin.css`
@@ -175,3 +176,38 @@ class NewJobsCard(BarChartCard):
             )
 
         return series
+
+
+class StorageStats(TypedDict):
+    """The stats of the storage card.
+
+    Attributes:
+        project_files_bytes: the sum of `Project.file_storage_bytes`
+        computed_at: when the stats were computed
+    """
+
+    project_files_bytes: int
+    computed_at: datetime
+
+
+class StorageCard(StatCard[StorageStats]):
+    """The size of every version of all project files."""
+
+    code = "storage"
+    title = _("Total project storage")
+    hint = _("The size of every version of all project files.")
+    uses_period = False
+
+    def compute_stats(self, period: str | None = None) -> StorageStats:
+        """Sums the size of the project files, ignoring the cache."""
+        project_files_bytes = Project.objects.aggregate(
+            total=Sum("file_storage_bytes", default=0)
+        )["total"]
+
+        return {
+            "project_files_bytes": project_files_bytes,
+            "computed_at": timezone.now(),
+        }
+
+    def get_total(self, stats: StorageStats) -> str:
+        return filesizeformat10(stats["project_files_bytes"])
