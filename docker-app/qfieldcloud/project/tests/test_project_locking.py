@@ -159,7 +159,7 @@ class QfcTestCase(APITransactionTestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_can_not_lock_a_project_twice_via_api(self):
+    def test_same_user_can_lock_a_project_twice_via_api(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
         response = self.client.post(f"/api/v1/projects/{self.project.id}/lock/")
 
@@ -167,4 +167,4 @@ class QfcTestCase(APITransactionTestCase):
 
         response = self.client.post(f"/api/v1/projects/{self.project.id}/lock/")
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
