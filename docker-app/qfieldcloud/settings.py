@@ -420,6 +420,7 @@ if SENTRY_DSN:
             AuthenticationViaTokenFailedError,
             InvalidRangeError,
             MultipleProjectsError,
+            NoQGISProjectError,
             ProjectAlreadyExistsError,
             TooManyLoginAttemptsError,
             ValidationError,
@@ -448,6 +449,8 @@ if SENTRY_DSN:
             MultipleProjectsError,
             # The client sent too many login attempts, the user should wait before trying again
             TooManyLoginAttemptsError,
+            # The client attempted a job on a project without a project file
+            NoQGISProjectError,
         )
 
         if "exc_info" in hint:
