@@ -50,7 +50,7 @@ desire with a good editor:
     emacs .env
 
 
-Make sure the host's firewall allows port _8009_, required by the `minio` service. Failing to meet this requirement is likely to result in the service being unable to start.
+Make sure the host's firewall allows port _8009_, required by the `rustfs` object storage service. Failing to meet this requirement is likely to result in the service being unable to start.
 
 To build development images and run the containers:
 
@@ -120,8 +120,8 @@ Create an <code>.env.test</code> file with the following variables that override
     QFIELDCLOUD_HOST=nginx
     DJANGO_SETTINGS_MODULE=qfieldcloud.settings
     STORAGE_ENDPOINT_URL=http://172.17.0.1:8109
-    MINIO_API_PORT=8109
-    MINIO_BROWSER_PORT=8110
+    OBJECT_STORAGE_API_PORT=8109
+    OBJECT_STORAGE_BROWSER_PORT=8110
     WEB_HTTP_PORT=8101
     WEB_HTTPS_PORT=8102
     HOST_POSTGRES_PORT=8103
@@ -335,19 +335,19 @@ Based on this example
 
 ### Ports
 
-| service       | port  | configuration        | local              | development        | production         |
-|---------------|-------|----------------------|--------------------|--------------------|--------------------|
-| nginx http    | 80    | WEB_HTTP_PORT        | :white_check_mark: | :white_check_mark: | :white_check_mark: |
-| nginx https   | 443   | WEB_HTTPS_PORT       | :white_check_mark: | :white_check_mark: | :white_check_mark: |
-| django http   | 8011  | DJANGO_DEV_PORT      | :white_check_mark: | :x:                | :x:                |
-| postgres      | 5433  | HOST_POSTGRES_PORT   | :white_check_mark: | :white_check_mark: | :white_check_mark: |
-| memcached     | 11211 | MEMCACHED_PORT       | :white_check_mark: | :x:                | :x:                |
-| geodb         | 5432  | HOST_GEODB_PORT      | :white_check_mark: | :white_check_mark: | :x:                |
-| minio API     | 8009  | MINIO_API_PORT       | :white_check_mark: | :x:                | :x:                |
-| minio browser | 8010  | MINIO_BROWSER_PORT   | :white_check_mark: | :x:                | :x:                |
-| smtp web      | 8012  | SMTP4DEV_WEB_PORT    | :white_check_mark: | :x:                | :x:                |
-| smtp          | 25    | SMTP4DEV_SMTP_PORT   | :white_check_mark: | :x:                | :x:                |
-| imap          | 143   | SMTP4DEV_IMAP_PORT   | :white_check_mark: | :x:                | :x:                |
+| service                | port  | configuration                | local              | development        | production         |
+|------------------------|-------|------------------------------|--------------------|--------------------|--------------------|
+| nginx http             | 80    | WEB_HTTP_PORT                | :white_check_mark: | :white_check_mark: | :white_check_mark: |
+| nginx https            | 443   | WEB_HTTPS_PORT               | :white_check_mark: | :white_check_mark: | :white_check_mark: |
+| django http            | 8011  | DJANGO_DEV_PORT              | :white_check_mark: | :x:                | :x:                |
+| postgres               | 5433  | HOST_POSTGRES_PORT           | :white_check_mark: | :white_check_mark: | :white_check_mark: |
+| memcached              | 11211 | MEMCACHED_PORT               | :white_check_mark: | :x:                | :x:                |
+| geodb                  | 5432  | HOST_GEODB_PORT              | :white_check_mark: | :white_check_mark: | :x:                |
+| object storage API     | 8009  | OBJECT_STORAGE_API_PORT      | :white_check_mark: | :x:                | :x:                |
+| object storage browser | 8010  | OBJECT_STORAGE_BROWSER_PORT  | :white_check_mark: | :x:                | :x:                |
+| smtp web               | 8012  | SMTP4DEV_WEB_PORT            | :white_check_mark: | :x:                | :x:                |
+| smtp                   | 25    | SMTP4DEV_SMTP_PORT           | :white_check_mark: | :x:                | :x:                |
+| imap                   | 143   | SMTP4DEV_IMAP_PORT           | :white_check_mark: | :x:                | :x:                |
 
 ### Logs
 
@@ -381,7 +381,46 @@ users. The template db has the following extensions installed:
 
 ### Storage
 
-You can use either the integrated `minio` object storage, or use an external provider (e. g. S3) with versioning enabled. Check the corresponding `STORAGE_*` environment variables for more info.
+You can use either the integrated `rustfs` object storage, or use an external provider (e. g. S3) with versioning enabled. Check the corresponding `STORAGE_*` environment variables for more info.
+
+#### Migrating a local development instance from `minio` to `rustfs`
+
+Local development used to run [`minio`](https://github.com/minio/minio) as the S3 compatible object storage. Since `minio` went into maintenance mode and its images are no longer available, the local object storage is now [`rustfs`](https://github.com/rustfs/rustfs).
+
+There is no automatic migration. Recreate your local stack instead. **All files in the local object storage are discarded** and projects in the local database lose their files, so it is best to recreate the local database too. To switch:
+
+1. Stop the stack and remove the orphaned containers:
+
+   ```shell
+   docker compose down --remove-orphans
+   ```
+
+2. Remove the old `minio` volumes. Replace `<project>` with your `COMPOSE_PROJECT_NAME` (check with `docker volume ls | grep minio`):
+
+   ```shell
+   docker volume rm <project>_minio_data1 <project>_minio_data2 <project>_minio_data3 <project>_minio_data4
+   ```
+
+3. Drop the old database volume as well (`<project>_postgres_data`), otherwise existing projects in the database would be left without their files:
+
+   ```shell
+   docker volume rm <project>_postgres_data
+   ```
+
+4. Update your `.env` (compare with `.env.example`):
+   - Rename `MINIO_API_PORT` to `OBJECT_STORAGE_API_PORT`.
+   - Rename `MINIO_BROWSER_PORT` to `OBJECT_STORAGE_BROWSER_PORT`.
+   - Optionally change `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` from `minioadmin` to `rustfsadmin`. These credentials are used as the `rustfs` root user, so any value works as long as they are set.
+
+5. Pull the new images, build the `createbuckets` service (it creates the bucket and enables versioning using the `rustfs` CLI) and start the stack:
+
+   ```shell
+   docker compose pull --ignore-buildable
+   docker compose up -d --build
+   docker compose exec app python manage.py migrate
+   ```
+
+6. Verify that the `createbuckets` container exited successfully (`docker compose ps -a createbuckets`) and that the bucket exists in the `rustfs` console at <http://localhost:8010> (login with `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY`).
 
 ## Collaboration
 
