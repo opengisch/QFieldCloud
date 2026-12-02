@@ -9,6 +9,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/2.2/ref/settings/
 """
 
+import logging
 import os
 from datetime import datetime, timedelta
 
@@ -16,6 +17,7 @@ import sentry_sdk
 from django.templatetags.static import static
 from django.urls import reverse_lazy
 from sentry_sdk.integrations.django import DjangoIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration
 from unfold.contrib.constance.settings import UNFOLD_CONSTANCE_ADDITIONAL_FIELDS
 
 from qfieldcloud.settings_utils import (
@@ -459,15 +461,27 @@ if SENTRY_DSN:
 
     sentry_sdk.init(
         dsn=SENTRY_DSN,
-        integrations=[DjangoIntegration()],
+        integrations=[
+            DjangoIntegration(),
+            # see https://docs.sentry.io/platforms/python/integrations/logging/#behavior
+            LoggingIntegration(
+                # no log records are sent as Sentry events
+                level=None,
+                # only ERROR+ log records create Sentry events
+                event_level=logging.ERROR,
+                # INFO+ log records are recorded as breadcrumbs
+                breadcrumb_level=logging.INFO,
+            ),
+        ],
         server_name=QFIELDCLOUD_HOST,
         #
         # Sentry sample rate between 0 and 1. Read more on https://docs.sentry.io/platforms/python/configuration/sampling/ .
         sample_rate=SENTRY_SAMPLE_RATE,
         #
-        # If you wish to associate users to errors (assuming you are using
-        # django.contrib.auth) you may enable sending PII data.
-        send_default_pii=True,
+        # See https://docs.sentry.io/platforms/python/configuration/options/#data_collection
+        data_collection={
+            "stack_frame_variables": {"mode": "denylist"},
+        },
         #
         # Filter some of the exception which we do not want to see on Sentry. Read more on https://docs.sentry.io/platforms/python/configuration/filtering/ .
         before_send=before_send,
