@@ -75,6 +75,19 @@ class QfcTestCase(APITransactionTestCase):
 
         self.assertFalse(self.project.is_locked())
 
+    def test_delete_lock_owner_unlocks_project(self):
+        self.project.lock(self.user2, is_explicit=False)
+        self.project.refresh_from_db()
+
+        self.assertTrue(self.project.is_locked())
+
+        self.user2.delete()
+        self.project.refresh_from_db()
+
+        self.assertIsNone(self.project.lock_acquired_by)
+        self.assertIsNone(self.project.lock_expires_at)
+        self.assertFalse(self.project.is_locked())
+
     def test_same_user_can_lock_a_project_twice(self):
         self.project.lock(self.user1, is_explicit=False)
         self.project.refresh_from_db()
