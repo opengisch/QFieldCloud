@@ -410,12 +410,8 @@ class ProjectViewSet(viewsets.ModelViewSet):
     def unlock(self, request: Request, projectid: UUID) -> Response:
         project = Project.objects.get(id=projectid)
 
-        # NOTE: here we check if the project is locked and if the lock is explicit,
-        # before attempting to unlock it.
-        if not project.is_locked() and not project.lock_is_explicit:
-            raise exceptions.ProjectNotLockedError()
-
-        project.unlock()
+        if project.is_locked() and project.lock_acquired_by == request.user:
+            project.unlock()
 
         serializer = self.get_serializer(project)
         return Response(serializer.data)
