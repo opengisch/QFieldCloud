@@ -428,11 +428,13 @@ if SENTRY_DSN:
             InactiveSubscriptionError,
             PlanInsufficientError,
             QuotaError,
+            ReachedMaxOrganizationMembersError,
         )
 
         ignored_exceptions = (
             ValidationError,
             ProjectAlreadyExistsError,
+            ReachedMaxOrganizationMembersError,
             QuotaError,
             PlanInsufficientError,
             InactiveSubscriptionError,
