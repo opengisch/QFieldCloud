@@ -517,23 +517,6 @@ class Project(models.Model):
         editable=False,
     )
 
-    file_storage_migrated_at = models.DateTimeField(
-        _("File Storage Migrated At"),
-        blank=True,
-        null=True,
-        editable=False,
-    )
-
-    locked_at = models.DateTimeField(
-        _("Locked at"),
-        help_text=_(
-            "If not null, it means that the project is being migrated, and the datetime represents when the project was temporarily locked. Locking is internal QFieldCloud mechanism related to file storage migration or other file operations."
-        ),
-        blank=True,
-        null=True,
-        editable=False,
-    )
-
     is_featured = models.BooleanField(
         _("Is featured"),
         help_text=_(

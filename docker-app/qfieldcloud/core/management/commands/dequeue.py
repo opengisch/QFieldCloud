@@ -7,7 +7,6 @@ from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core.management.base import BaseCommand, CommandParser
 from django.db import connection, transaction
-from django.db.models import Q
 from qfieldcloud.core.models import Job
 from worker_wrapper.wrapper import (
     ApplyDeltaJobRun,
@@ -77,15 +76,11 @@ class Command(BaseCommand):
                     ]
                 ).values("project_id")
 
-                # select all the pending jobs, that their project has no other active job or `locked_at` is not null
+                # select all the pending jobs, that their project has no other active job
                 jobs_qs = (
                     Job.objects.select_for_update(skip_locked=True)
                     .filter(status=Job.Status.PENDING)
-                    .exclude(
-                        Q(project_id__in=busy_projects_ids_qs)
-                        # skip all projects that are currently locked, most probably because of file transfer
-                        | Q(project__locked_at__isnull=False),
-                    )
+                    .exclude(project_id__in=busy_projects_ids_qs)
                     .order_by("created_at")
                 )
 
