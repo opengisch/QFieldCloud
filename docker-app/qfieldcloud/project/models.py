@@ -50,6 +50,7 @@ from qfieldcloud.project.enums import (
     QgsLayerType,
     QtType,
 )
+from qfieldcloud.project.fields import TagField
 
 if TYPE_CHECKING:
     from django_stubs_ext import StrOrPromise
@@ -118,6 +119,8 @@ class Tag(models.Model):
 
     # The Person or Organization id that owns the tag, `None` for a system tag.
     owner_id: int | None
+
+    projects: models.Manager[Project]
 
     class Meta:
         ordering = (Upper("name"),)
@@ -496,6 +499,7 @@ class Project(models.Model):
             "The project owner can be either you or any of the organization you are member of."
         ),
     )
+    tags = TagField(related_name="projects")
 
     created_by = models.ForeignKey(
         # NOTE should be `Person`, but Django sometimes has troubles with `Person`/`User` (e.g. `Form.full_clean()`), see #514 #515
