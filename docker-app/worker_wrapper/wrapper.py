@@ -16,7 +16,7 @@ import requests
 import sentry_sdk
 from constance import config
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import DatabaseError, transaction
 from django.forms.models import model_to_dict
 from django.utils import timezone
 from qfieldcloud.authentication.models import AuthToken
@@ -353,6 +353,16 @@ class JobRun:
 
         # Global error handler when handling a job
         except Exception as err:  # noqa: BLE001
+            # The job is deleted together with its project, which is ok to happen any time while the job is running.
+            if not Job.objects.filter(pk=self.job.pk).exists():
+                logger.info(
+                    f"Job {self.job.pk} was deleted while running, probably together with its project.",
+                    exc_info=err,
+                )
+
+                # Nothing to do here anymore, there is no job to update.
+                return
+
             tb = TracebackException.from_exception(err)
             feedback["error"] = str(err)
             feedback["error_origin"] = "worker_wrapper"
@@ -381,7 +391,7 @@ class JobRun:
                     )
 
                 self.job.save(update_fields=["status", "feedback", "finished_at"])
-            except IntegrityError as err:
+            except DatabaseError as err:
                 logger.error(
                     "Failed to handle exception and update the job status", exc_info=err
                 )
