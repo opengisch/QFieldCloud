@@ -843,6 +843,11 @@ CONSTANCE_CONFIG = {
         "How long, in minutes, the admin dashboard stats are cached before being recomputed. Set to 0 to disable the cache.",
         int,
     ),
+    "MAX_TAGS_PER_PROJECT": (
+        20,
+        "Maximum number of tags on a single project. Set to -1 for unlimited.",
+        int,
+    ),
 }
 CONSTANCE_ADDITIONAL_FIELDS = {
     # Unfold widgets for the builtin types (`str`, `int`, `bool`, `datetime` etc.)
@@ -885,6 +890,7 @@ CONSTANCE_CONFIG_FIELDSETS = {
         "WEB_USER_INACTIVITY_THRESHOLD_DAYS",
     ),
     "Admin dashboards": ("ADMIN_DASHBOARDS_CACHE_TTL_MINUTES",),
+    "Projects": ("MAX_TAGS_PER_PROJECT",),
 }
 
 # Minimum number of bytes to ask a range when requesting a file part, otherwise a HTTP 416 is returned. Set to 0 to allow any number of bytes in the range.

@@ -219,6 +219,22 @@ class ProjectAlreadyExistsError(QFieldCloudError):
     status_code = status.HTTP_400_BAD_REQUEST
 
 
+class TagNameTooLongError(QFieldCloudError):
+    """Raised when a project tag name is longer than `TAG_NAME_MAX_LENGTH` once its whitespace is collapsed."""
+
+    code = "tag_name_too_long"
+    message = "Tag name is too long."
+    status_code = status.HTTP_400_BAD_REQUEST
+
+
+class TagLimitExceededError(QFieldCloudError):
+    """Raised when a project would get more tags than `MAX_TAGS_PER_PROJECT` allows."""
+
+    code = "tag_limit_exceeded"
+    message = "Too many tags on this project."
+    status_code = status.HTTP_400_BAD_REQUEST
+
+
 class InvalidRangeError(QFieldCloudError):
     code = "invalid_http_range"
     message = "The provided HTTP range header is invalid."

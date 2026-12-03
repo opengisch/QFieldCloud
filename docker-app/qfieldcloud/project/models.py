@@ -53,6 +53,8 @@ from qfieldcloud.project.enums import (
 from qfieldcloud.project.fields import TagField
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from django_stubs_ext import StrOrPromise
 
     from qfieldcloud.core.models import (
@@ -74,6 +76,11 @@ TAG_NAME_MAX_LENGTH = 100
 logger = logging.getLogger(__name__)
 
 
+def collapse_whitespace(raw_name: str) -> str:
+    """Strip the ends and collapse inner whitespace to single spaces."""
+    return " ".join(raw_name.split())
+
+
 class TagQuerySet(models.QuerySet):
     def system(self) -> TagQuerySet:
         """Tags without an owner are system tags that are available to every project."""
@@ -86,6 +93,19 @@ class TagQuerySet(models.QuerySet):
     def available_for(self, owner_id: int) -> TagQuerySet:
         """The tags a project may use, includes the system tags and the owner's own(private) tags."""
         return self.filter(Q(owner__isnull=True) | Q(owner_id=owner_id))
+
+    def unused(self) -> TagQuerySet:
+        """Tags that no project is tagged with."""
+        return self.filter(projects__isnull=True)
+
+    def prune_unused(self, tag_ids: Iterable[int]) -> None:
+        """Delete private tags that are unused (no longer on any project)."""
+        tag_ids = set(tag_ids)
+
+        if not tag_ids:
+            return
+
+        self.private().unused().filter(pk__in=tag_ids).delete()
 
 
 class Tag(models.Model):
@@ -158,6 +178,8 @@ class Tag(models.Model):
         `project_tag_system_name_uniq` constraint.
         """
         super().clean()
+
+        self.name = collapse_whitespace(self.name)
 
         if self.is_system:
             return
@@ -499,6 +521,10 @@ class Project(models.Model):
             "The project owner can be either you or any of the organization you are member of."
         ),
     )
+
+    # System tags plus tags from the project owner's pool. Change them with
+    # `qfieldcloud.project.utils.tags_utils.set_project_tags()`, not `tags.set()`.
+    # It enforces the tag limit and deletes tags that are no longer used by any project.
     tags = TagField(related_name="projects")
 
     created_by = models.ForeignKey(
@@ -1329,10 +1355,30 @@ class Project(models.Model):
                 ).format(self.direct_collaborators.count(), plan_limit)
             )
 
+    def detach_private_tags(self) -> None:
+        """Remove the private tags from the project and delete the rest of the tags that no other project uses.
+
+        System tags stay on the project.
+        """
+        private_tag_ids = set(self.tags.private().values_list("pk", flat=True))  # type: ignore[attr-defined]
+
+        self.tags.remove(*private_tag_ids)
+        Tag.objects.prune_unused(private_tag_ids)  # type: ignore[attr-defined]
+
     def save(self, recompute_storage=False, *args, **kwargs):
         self.clean()
         logger.debug(f"Saving project {self}...")
         additional_update_fields = set()
+
+        # Private tags come from the owner's pool, so they can't follow the project to a new owner.
+        is_owner_changed = False
+        update_fields = kwargs.get("update_fields")
+
+        if update_fields is None or "owner" in update_fields:
+            stored_owner_id = get_stored_value(self, "owner")
+
+            if stored_owner_id is not None and stored_owner_id != self.owner_id:
+                is_owner_changed = True
 
         if recompute_storage:
             self.file_storage_bytes = self.project_files.aggregate(
@@ -1361,7 +1407,11 @@ class Project(models.Model):
         if self.name == SHARED_DATASETS_PROJECT_NAME:
             self.project_type = self.ProjectType.SHARED_DATASETS
 
-        super().save(*args, **kwargs)
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+
+            if is_owner_changed:
+                self.detach_private_tags()
 
     def get_file(self, filename: str) -> File:
         return self.project_files.get_by_name(filename)  # type: ignore
