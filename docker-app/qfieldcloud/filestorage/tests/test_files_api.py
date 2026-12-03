@@ -642,6 +642,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         response = self._delete_file(self.u1, self.p1, "not_existing.file")
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(response.json()["code"], "object_not_found")
 
     def test_delete_existing_file_version_succeeds(self):
         self.assertFileUploaded(self.u1, self.p1, "file.name", StringIO("Hello1!"))
@@ -709,6 +710,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         versions_qs = self.p1.get_file("file.name").versions.all()
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(response.json()["code"], "object_not_found")
         self.assertEqual(self.p1.project_files.count(), 1)
         self.assertEqual(versions_qs.count(), 2)
         self.assertEqual(versions_qs[0].content.read(), b"Hello2!")

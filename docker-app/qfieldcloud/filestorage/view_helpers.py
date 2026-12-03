@@ -14,7 +14,6 @@ from django.http.response import HttpResponseBase
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.http import parse_http_date_safe
-from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 
 from qfieldcloud.core import exceptions, permissions_utils
@@ -388,8 +387,8 @@ def delete_project_file_version(
 
     Raises:
         Exception: Raised when the passed `version` will delete the only `FileVersion` remaining for that file.
-        NotFound: Raised when the requested file is not found.
-        NotFound: Raised when the requested file version is not found.
+        ObjectNotFoundError: Raised when the requested file is not found.
+        ObjectNotFoundError: Raised when the requested file version is not found.
     """
     version_id = request.GET.get("version", request.headers.get("x-file-version"))
 
@@ -414,11 +413,11 @@ def delete_project_file_version(
                 file_type=File.FileType.PROJECT_FILE,
             )
     except File.DoesNotExist:
-        raise NotFound(
+        raise exceptions.ObjectNotFoundError(
             detail=f"The requested {filename=} for {project_id=} does not exist!"
         )
     except FileVersion.DoesNotExist:
-        raise NotFound(
+        raise exceptions.ObjectNotFoundError(
             detail=f"The requested {version_id=} of {filename=} for {project_id=} does not exist!"
         )
 
