@@ -69,7 +69,105 @@ if TYPE_CHECKING:
     pass
 
 SHARED_DATASETS_PROJECT_NAME = "shared_datasets"
+TAG_NAME_MAX_LENGTH = 100
 logger = logging.getLogger(__name__)
+
+
+class TagQuerySet(models.QuerySet):
+    def system(self) -> TagQuerySet:
+        """Tags without an owner are system tags that are available to every project."""
+        return self.filter(owner__isnull=True)
+
+    def private(self) -> TagQuerySet:
+        """Tags owned by a Person or an Organization (private tags)."""
+        return self.filter(owner__isnull=False)
+
+    def available_for(self, owner_id: int) -> TagQuerySet:
+        """The tags a project may use, includes the system tags and the owner's own(private) tags."""
+        return self.filter(Q(owner__isnull=True) | Q(owner_id=owner_id))
+
+
+class Tag(models.Model):
+    """A tag that can be attached to projects.
+
+    A tag is either a system tag (`owner` is null, available to every project)
+    or a private tag of the Person or Organization owning the project.
+    """
+
+    objects = TagQuerySet.as_manager()
+
+    name = models.CharField(
+        _("Name"),
+        max_length=TAG_NAME_MAX_LENGTH,
+        help_text=_("Tag name as typed. Unique per owner, ignoring case."),
+    )
+
+    owner = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="owned_tags",
+        null=True,
+        blank=True,
+        limit_choices_to=models.Q(type__in=[User.Type.PERSON, User.Type.ORGANIZATION]),
+        help_text=_(
+            "The Person or Organization whose projects can use this tag. Empty for a system tag."
+        ),
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    # The Person or Organization id that owns the tag, `None` for a system tag.
+    owner_id: int | None
+
+    class Meta:
+        ordering = (Upper("name"),)
+        constraints = [
+            models.UniqueConstraint(
+                Upper("name"),
+                "owner",
+                condition=Q(owner__isnull=False),
+                name="project_tag_owner_name_uniq",
+                violation_error_message=_("Tag with the same name already exists."),
+                violation_error_code="tag_name_exists",
+            ),
+            models.UniqueConstraint(
+                Upper("name"),
+                condition=Q(owner__isnull=True),
+                name="project_tag_system_name_uniq",
+                violation_error_message=_(
+                    "System tag with the same name already exists."
+                ),
+                violation_error_code="system_tag_name_exists",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+    @property
+    def is_system(self) -> bool:
+        return self.owner_id is None
+
+    def clean(self) -> None:
+        """Validate a tag added by hand, e.g. through the admin.
+
+        A system tag with the same name as another system tag is rejected by the
+        `project_tag_system_name_uniq` constraint.
+        """
+        super().clean()
+
+        if self.is_system:
+            return
+
+        system_tags_with_same_name = Tag.objects.system().filter(  # type: ignore[attr-defined]
+            name__iexact=self.name
+        )
+
+        if system_tags_with_same_name.exists():
+            raise ValidationError(
+                _("The name `{}` is reserved for a system tag.").format(self.name),
+                code="system_tag_name_reserved",
+            )
 
 
 class ProjectQueryset(models.QuerySet):
