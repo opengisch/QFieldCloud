@@ -142,6 +142,23 @@
 }
 /* /Inline extras */
 
+/* Common sense browser defaults */
+a:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+/* Ensure all links in the list view table are in link color */
+.result-list a {
+    color: var(--color-primary-600);
+}
+
+a.text-important {
+    font-weight: bold;
+}
+/* /Common sense browser defaults */
+
+
 /* Unstyled tables in readonly fields, e.g. auditlog's "Changes" */
 .readonly:has(> table) {
     max-width: none;
