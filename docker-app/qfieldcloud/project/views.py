@@ -19,10 +19,11 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from qfieldcloud.core import exceptions, pagination, permissions_utils
-from qfieldcloud.core.drf_utils import QfcOrderingFilter
+from qfieldcloud.core import exceptions, permissions_utils
+from qfieldcloud.core.drf_utils import pagination
+from qfieldcloud.core.drf_utils.filters import QfcOrderingFilter
+from qfieldcloud.core.drf_utils.negotiation import RawFileContentNegotiation
 from qfieldcloud.core.models import Job
-from qfieldcloud.core.negotiation import RawFileContentNegotiation
 from qfieldcloud.project.enums import ProjectRoleOrigins
 from qfieldcloud.project.filters import ProjectFilterSet
 from qfieldcloud.project.models import (

@@ -14,8 +14,9 @@ from drf_spectacular.utils import (
     extend_schema,
     extend_schema_view,
 )
-from qfieldcloud.core import exceptions, pagination, permissions_utils, utils
-from qfieldcloud.core.drf_utils import QfcOrderingFilter
+from qfieldcloud.core import exceptions, permissions_utils, utils
+from qfieldcloud.core.drf_utils import pagination
+from qfieldcloud.core.drf_utils.filters import QfcOrderingFilter
 from qfieldcloud.core.models import Delta, FaultyDeltaFile
 from qfieldcloud.core.serializers import DeltaSerializer
 from qfieldcloud.core.utils2 import jobs

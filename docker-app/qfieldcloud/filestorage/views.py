@@ -17,14 +17,12 @@ from rest_framework import generics, permissions, serializers, status, views
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from qfieldcloud.core import (
-    pagination,
-    permissions_utils,
-)
+from qfieldcloud.core import permissions_utils
+from qfieldcloud.core.drf_utils import pagination
+from qfieldcloud.core.drf_utils.negotiation import RawFileContentNegotiation
 from qfieldcloud.core.models import (
     UserAccount,
 )
-from qfieldcloud.core.negotiation import RawFileContentNegotiation
 from qfieldcloud.filestorage.models import (
     File,
 )
