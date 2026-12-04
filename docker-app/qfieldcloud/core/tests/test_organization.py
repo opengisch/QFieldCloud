@@ -159,6 +159,60 @@ class QfcTestCase(APITestCase):
         self.assertEqual(members[0].created_by, self.user1)
         self.assertEqual(members[0].updated_by, self.user1)
 
+    def test_update_member_of_organization_at_members_limit(self):
+        # the owner (user1) and user2 reach the limit of 2 members
+        set_subscription(self.organization1, max_organization_members=2)
+        OrganizationMember.objects.create(
+            organization=self.organization1,
+            member=self.user2,
+            role=OrganizationMember.Roles.MEMBER,
+        )
+
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+        response = self.client.put(
+            "/api/v1/members/organization1/user2/",
+            {
+                "member": "user2",
+                "role": "admin",
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            OrganizationMember.objects.get(
+                organization=self.organization1, member=self.user2
+            ).role,
+            OrganizationMember.Roles.ADMIN,
+        )
+
+    def test_create_member_over_members_limit_fails(self):
+        # the owner (user1) and user2 reach the limit of 2 members
+        set_subscription(self.organization1, max_organization_members=2)
+        OrganizationMember.objects.create(
+            organization=self.organization1,
+            member=self.user2,
+            role=OrganizationMember.Roles.MEMBER,
+        )
+
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+        response = self.client.post(
+            "/api/v1/members/organization1/",
+            {
+                "member": "user3",
+                "role": "member",
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            response.json()["code"], "organization_has_max_number_of_members"
+        )
+        self.assertFalse(
+            OrganizationMember.objects.filter(
+                organization=self.organization1, member=self.user3
+            ).exists()
+        )
+
     def test_delete_member(self):
         # Set user2 as member of organization1
         OrganizationMember.objects.create(
