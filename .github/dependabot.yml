@@ -11,8 +11,8 @@ updates:
   - package-ecosystem: "pip"
     directories:
       - "/docker-app/requirements"
-      - "/docker-qgis"
       - "/docker-purgeobjects"
+      - "/docker-qgis"
     schedule:
       interval: "weekly"
     cooldown:
@@ -23,9 +23,9 @@ updates:
   - package-ecosystem: "docker"
     directories:
       - "/docker-app"
-      - "/docker-qgis"
-      - "/docker-nginx"
       - "/docker-createbuckets"
+      - "/docker-nginx"
+      - "/docker-qgis"
     schedule:
       interval: "weekly"
     cooldown:
