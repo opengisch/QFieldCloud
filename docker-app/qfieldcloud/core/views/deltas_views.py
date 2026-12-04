@@ -78,7 +78,14 @@ class ListCreateDeltasView(generics.ListCreateAPIView):
         created_deltas = []
 
         try:
-            deltafile_json = json.load(request_file)
+            try:
+                deltafile_json = json.load(request_file)
+            except json.JSONDecodeError as err:
+                # The client sent a deltafile that is not a JSON document (e.g. empty or truncated upload).
+                exc = exceptions.DeltafileValidationError()
+                exc.message = f"Deltafile is not a valid JSON document: {err}"
+                raise exc from err
+
             utils.get_deltafile_schema_validator().validate(deltafile_json)
 
             deltafile_id = deltafile_json["id"]

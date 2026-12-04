@@ -369,6 +369,36 @@ class QfcTestCase(APITransactionTestCase):
 
         self.assertFalse(rest_framework.status.is_success(response.status_code))
 
+    def test_push_invalid_delta_file_stores_a_faulty_deltafile(self):
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+        project = self.upload_project_files(self.project1)
+
+        self.assertEqual(FaultyDeltaFile.objects.count(), 0)
+
+        for content in [b"", b"not a json", b'{"id": ']:
+            with self.subTest(content=content):
+                response = self.client.post(
+                    f"/api/v1/deltas/{project.id}/",
+                    {"file": io.BytesIO(content)},
+                    format="multipart",
+                )
+
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(response.json()["code"], "invalid_deltafile")
+
+                # the invalid deltafile is preserved for later inspection
+                faulty_deltafile = FaultyDeltaFile.objects.latest("created_at")
+
+                self.assertEqual(faulty_deltafile.project, project)
+                self.assertIsNone(faulty_deltafile.deltafile_id)
+                self.assertEqual(faulty_deltafile.deltafile.read(), content)
+                self.assertIn(
+                    "json.decoder.JSONDecodeError", faulty_deltafile.traceback
+                )
+
+        self.assertEqual(FaultyDeltaFile.objects.count(), 3)
+        self.assertFalse(Delta.objects.filter(project=project).exists())
+
     def test_push_apply_delta_file_conflicts_overwrite_true(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
         project = self.upload_project_files(self.project1)
