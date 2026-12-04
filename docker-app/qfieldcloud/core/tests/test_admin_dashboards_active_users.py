@@ -11,7 +11,7 @@ from qfieldcloud.core.admin_dashboards.cards import (
     ActiveUsersByClientTypeCard,
     ActiveUsersCard,
 )
-from qfieldcloud.core.admin_dashboards.utils import get_period
+from qfieldcloud.core.admin_dashboards.periods_utils import get_period
 from qfieldcloud.core.models import (
     Delta,
     Job,

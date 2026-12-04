@@ -41,8 +41,8 @@ def get_period(query_dict: QueryDict) -> str:
     return DEFAULT_DASHBOARD_PERIOD
 
 
-def get_period_start(period: str | None) -> datetime:
-    """Returns when the `period` starts, counting back from now.
+def get_period_duration(period: str | None) -> timedelta:
+    """Returns how far back from now the `period` goes.
 
     Raises:
         ValueError: when there is no `period`, but the card requires one to compute its stats.
@@ -50,4 +50,13 @@ def get_period_start(period: str | None) -> datetime:
     if period is None:
         raise ValueError("This card needs a period to compute its stats.")
 
-    return timezone.now() - DASHBOARD_PERIODS[period]["duration"]
+    return DASHBOARD_PERIODS[period]["duration"]
+
+
+def get_period_start(period: str | None) -> datetime:
+    """Returns when the `period` starts, counting back from now.
+
+    Raises:
+        ValueError: when there is no `period`, see `get_period_duration`.
+    """
+    return timezone.now() - get_period_duration(period)

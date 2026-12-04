@@ -8,12 +8,23 @@ from django_stubs_ext import StrOrPromise
 
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.admin_dashboards.base import (
+    BarChartCard,
+    BarChartSeries,
     StatBreakdownCard,
     StatCard,
     StatCardContext,
 )
-from qfieldcloud.core.admin_dashboards.utils import get_period_start
-from qfieldcloud.core.models import Person, User
+from qfieldcloud.core.admin_dashboards.periods_utils import get_period_start
+from qfieldcloud.core.models import Job, Person, User
+from qfieldcloud.project.models import Project
+
+# Pre assign colors for each job type, the colors are defined in `qfc_admin.css`
+JOB_TYPE_COLORS = (
+    (Job.Type.PACKAGE, "var(--qfc-chart-series-1)"),
+    (Job.Type.DELTA_APPLY, "var(--qfc-chart-series-2)"),
+    (Job.Type.PROCESS_PROJECTFILE, "var(--qfc-chart-series-3)"),
+    (Job.Type.CREATE_PROJECT, "var(--qfc-chart-series-4)"),
+)
 
 
 class ActiveUsersStats(TypedDict):
@@ -121,3 +132,46 @@ class ActiveUsersByClientTypeCard(ActiveUsersCard, StatBreakdownCard[ActiveUsers
         )
 
         return context
+
+
+class NewProjectsCard(BarChartCard):
+    """The projects created in the given period, deleted projects are not counted."""
+
+    code = "new_projects"
+    title = _("New projects")
+    hint = _(
+        "Projects created in a given period of time. Deleted projects are not counted."
+    )
+
+    def get_series(self) -> list[BarChartSeries]:
+        return [
+            {
+                "key": "new_projects",
+                "label": _("New projects"),
+                "queryset": Project.objects.all(),
+                "color": "var(--color-primary-600)",
+            },
+        ]
+
+
+class NewJobsCard(BarChartCard):
+    """The jobs created in the given period, stacked per job type."""
+
+    code = "new_jobs"
+    title = _("Jobs")
+    hint = _("Jobs created in a given period of time, per job type.")
+
+    def get_series(self) -> list[BarChartSeries]:
+        series: list[BarChartSeries] = []
+
+        for job_type, color in JOB_TYPE_COLORS:
+            series.append(
+                {
+                    "key": job_type.value,
+                    "label": job_type.label,
+                    "queryset": Job.objects.filter(type=job_type),
+                    "color": color,
+                }
+            )
+
+        return series
