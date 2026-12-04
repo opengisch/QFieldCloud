@@ -60,7 +60,16 @@ TOKEN_EXPIRATION_TIME_BUFFER_S = 60
 
 
 class JobError(Exception):
-    pass
+    def __init__(self, *args: object, log_as_error: bool = True) -> None:
+        """Error that fails the job.
+
+        Args:
+            *args: the exception arguments, usually the error message.
+            log_as_error: if `False`, the failed job gets logged as info instead of an error, so it won't be sent to Sentry.
+        """
+        super().__init__(*args)
+
+        self.log_as_error = log_as_error
 
 
 class JobRun:
@@ -356,7 +365,8 @@ class JobRun:
             # The job is deleted together with its project, which is ok to happen any time while the job is running.
             if not Job.objects.filter(pk=self.job.pk).exists():
                 logger.info(
-                    f"Job {self.job.pk} was deleted while running, probably together with its project.",
+                    f'Job "{self.job.pk}" was deleted while running, '
+                    f'probably together with its project "{self.job.project_id}".',
                     exc_info=err,
                 )
 
@@ -372,8 +382,18 @@ class JobRun:
             if isinstance(err, requests.exceptions.ReadTimeout):
                 feedback["error_timeout"] = True
 
-            logger.error(
-                f"Failed job run:\n{json.dumps(feedback, sort_keys=True)}", exc_info=err
+            # Expected job failures aren't actual system errors
+            # so skip logging them as errors and don't send them to Sentry.
+            if isinstance(err, JobError) and not err.log_as_error:
+                log_level = logging.INFO
+            else:
+                log_level = logging.ERROR
+
+            logger.log(
+                log_level,
+                f'Failed job "{self.job.pk}" for project "{self.job.project_id}":\n'
+                f"{json.dumps(feedback, sort_keys=True)}",
+                exc_info=err,
             )
 
             try:
@@ -731,6 +751,15 @@ class ProcessProjectfileJobRun(JobRun):
 
     def after_docker_run(self) -> None:
         project = self.job.project
+
+        # The QGIS project file could have been deleted during the job execution (job status `STARTED`).
+        # Making the processed details outdated and leaving no file version to link them to.
+        if not project.has_the_qgis_file:
+            raise JobError(
+                "The QGIS project file was deleted while the job was running.",
+                log_as_error=False,
+            )
+
         details = self.job.feedback["outputs"]["project_details"]["project_details"]
 
         # Since the `Project.qgis_version` field is newly added, we want to backfill it for old projects that didn't have it set,
