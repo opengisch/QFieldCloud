@@ -326,11 +326,12 @@ jobs:
 
       - name: Build and run docker containers
         run: |
+          # NOTE Do not start `ofelia`, so no scheduled crons causing deadlocks should run while testing.
           if [[ "$USE_PREBUILT_IMAGES" == "true" ]]; then
             # Fail if an expected image is missing instead of silently rebuilding it.
-            docker compose up -d --no-build
+            docker compose up -d --no-build --scale ofelia=0
           else
-            docker compose up -d --build
+            docker compose up -d --build --scale ofelia=0
           fi
 
       - name: Initial manage.py commands
