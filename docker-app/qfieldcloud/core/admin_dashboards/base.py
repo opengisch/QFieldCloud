@@ -1,7 +1,9 @@
 import inspect
+import json
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from functools import partial
 from operator import itemgetter
 from typing import Any, Generic, NotRequired, TypedDict, TypeVar, cast
@@ -9,15 +11,25 @@ from typing import Any, Generic, NotRequired, TypedDict, TypeVar, cast
 from constance import config
 from django.conf import settings
 from django.core.cache import cache
+from django.db.models import QuerySet
 from django.http import HttpRequest
 from django.template.loader import render_to_string
+from django.utils import timezone
 from django.utils.safestring import SafeString
 from django_stubs_ext import StrOrPromise
 
-from qfieldcloud.core.admin_dashboards.utils import (
+from qfieldcloud.core.admin_dashboards.bar_charts_utils import (
+    BarKind,
+    get_bar_heights,
+    get_bar_kind,
+    get_bar_labels,
+    get_bar_positions,
+)
+from qfieldcloud.core.admin_dashboards.periods_utils import (
     DASHBOARD_PERIODS,
     DashboardPeriod,
     get_period,
+    get_period_duration,
 )
 
 StatsT = TypeVar("StatsT", bound=Mapping[str, object])
@@ -252,6 +264,176 @@ class StatBreakdownCard(StatCard[StatsT]):
         context["breakdown"] = self.get_breakdown(stats)
 
         return context
+
+
+class BarChartSeries(TypedDict):
+    """One group of items counted in a `BarChartCard`.
+
+    Every bar shows all the series stacked on top of each other, each in its own color.
+
+    Attributes:
+        key: identifies the series in the cached stats
+        label: the name of the series in the legend and the tooltip
+        queryset: every item of the series, each counted in the bar its `BarChartCard.date_field` falls in
+        color: the color of the bars, a CSS color or a `var(--...)` of the admin theme
+    """
+
+    key: str
+    label: StrOrPromise
+    queryset: QuerySet[Any]
+    color: str
+
+
+class BarChartStats(TypedDict):
+    """The stats of a `BarChartCard`.
+
+    Attributes:
+        bars: when each bar starts, oldest first
+        bar_kind: what each bar covers, an hour, a calendar day or a week
+        counts_by_series: the height of each bar, per series `key`
+        total: the sum of all bars of all series
+        computed_at: when the stats were computed
+    """
+
+    bars: list[datetime]
+    bar_kind: BarKind
+    counts_by_series: dict[str, list[int]]
+    total: int
+    computed_at: datetime
+
+
+class BarChartCardContext(CardContext):
+    """The template context of `admin/dashboards/bar_chart.html`.
+
+    Attributes:
+        total: the total of all bars, shown in large text
+        chart_data: the `Chart.js` data as `JSON`, with the labels of the bars and a dataset per series
+        chart_options: the `Chart.js` options as `JSON`, see `BarChartCard.get_chart_options`
+    """
+
+    total: int
+    chart_data: str
+    chart_options: str
+
+
+class BarChartCard(AbstractCard[BarChartStats]):
+    """A card with a bar chart of the items of a given period.
+
+    A bar covers an hour, a calendar day or a week, depending on how long the period is.
+    Several series are stacked in the same bars.
+
+    Attributes:
+        date_field: the date field of the items that picks their bar, e.g. `created_at` counts the items created in each bar
+    """
+
+    template = "admin/dashboards/bar_chart.html"
+    date_field = "created_at"
+
+    @abstractmethod
+    def get_series(self) -> list[BarChartSeries]:
+        """Returns the series of the chart, each counted in its own bars."""
+
+    def compute_stats(self, period: str | None = None) -> BarChartStats:
+        """Counts the items of each series per bar of the `period`, ignoring the cache."""
+        period_duration = get_period_duration(period)
+        bar_kind = get_bar_kind(period_duration)
+        bars = get_bar_positions(period_duration)
+        counts_by_series: dict[str, list[int]] = {}
+        total = 0
+
+        for series in self.get_series():
+            counts = get_bar_heights(
+                series["queryset"], bars, bar_kind, self.date_field
+            )
+            counts_by_series[series["key"]] = counts
+            total += sum(counts)
+
+        return {
+            "bars": bars,
+            "bar_kind": bar_kind,
+            "counts_by_series": counts_by_series,
+            "total": total,
+            "computed_at": timezone.now(),
+        }
+
+    def get_total(self, stats: BarChartStats) -> int:
+        """Returns the total shown on the card, the sum of all bars of all series."""
+        return stats["total"]
+
+    def get_chart_data(self, stats: BarChartStats) -> str:
+        """Returns the `Chart.js` data as `JSON`, with the labels of the bars and a dataset per series."""
+        datasets = []
+
+        for series in self.get_series():
+            datasets.append(
+                {
+                    "label": str(series["label"]),
+                    "data": stats["counts_by_series"][series["key"]],
+                    "backgroundColor": series["color"],
+                }
+            )
+
+        # the labels are made on every view and not cached, so "Today" or "This hour" follows the current time
+        labels = get_bar_labels(stats["bars"], stats["bar_kind"])
+
+        return json.dumps({"labels": labels, "datasets": datasets})
+
+    def get_chart_options(self) -> str:
+        """Returns the `Chart.js` options as `JSON`, a chart with multiple series stacks them."""
+        multiple_series = len(self.get_series()) > 1
+        options = {
+            "animation": False,
+            "maintainAspectRatio": False,
+            "datasets": {
+                "bar": {
+                    "barPercentage": 0.8,
+                    "categoryPercentage": 1,
+                    "borderRadius": 2,
+                    "maxBarThickness": 32,
+                },
+            },
+            "plugins": {
+                "legend": {
+                    "display": multiple_series,
+                    "align": "end",
+                    "labels": {
+                        "boxHeight": 6,
+                        "boxWidth": 6,
+                        "pointStyle": "circle",
+                        "usePointStyle": True,
+                    },
+                },
+            },
+            "scales": {
+                "x": {
+                    "stacked": multiple_series,
+                    "border": {"display": False},
+                    "grid": {"display": False},
+                    "ticks": {"maxTicksLimit": 8},
+                },
+                "y": {
+                    "stacked": multiple_series,
+                    "beginAtZero": True,
+                    "border": {"display": False},
+                    "grid": {},
+                    "ticks": {"maxTicksLimit": 4, "precision": 0},
+                },
+            },
+        }
+
+        return json.dumps(options)
+
+    def get_context_data(
+        self, period: str | None, stats: BarChartStats
+    ) -> BarChartCardContext:
+        context = super().get_context_data(period, stats)
+
+        return {
+            **context,
+            "total": self.get_total(stats),
+            "chart_data": self.get_chart_data(stats),
+            "chart_options": self.get_chart_options(),
+        }
 
 
 class DashboardContext(TypedDict):
