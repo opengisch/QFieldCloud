@@ -71,6 +71,7 @@ from unfold.widgets import (
     UnfoldAdminSelectWidget,
 )
 
+from qfieldcloud.core.admin_dashboards.active_users import ActiveUsersCard
 from qfieldcloud.core.admin_dashboards.base import (
     DashboardEntry,
     card_registry,
@@ -116,6 +117,10 @@ class QfcAdminSite(UnfoldAdminSite):
     site_title = _("QFieldCloud Admin")
     index_title = _("QFieldCloud Admin")
 
+    dashboard: list[DashboardEntry] = [
+        DashboardEntry(ActiveUsersCard),
+    ]
+
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
 
@@ -124,6 +129,20 @@ class QfcAdminSite(UnfoldAdminSite):
 
         for _model, model_admin in self._registry.items():
             model_admin.admin_site = self
+
+    def index(
+        self, request: HttpRequest, extra_context: dict[str, Any] | None = None
+    ) -> TemplateResponse:
+        """Shows the admin index, with the `dashboard` cards of the site and a period picker."""
+        if extra_context is None:
+            extra_context = {}
+
+        refresh = request.user.is_superuser  # type: ignore[union-attr]
+        extra_context.update(
+            get_dashboard_context(request, self.dashboard, refresh=refresh)
+        )
+
+        return super().index(request, extra_context)
 
     def login(
         self, request: HttpRequest, extra_context: dict[str, Any] | None = None
