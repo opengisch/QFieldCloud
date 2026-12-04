@@ -2,7 +2,8 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ObjectDoesNotExist
 from django.utils.translation import gettext as _
 from drf_spectacular.utils import extend_schema, extend_schema_view
-from qfieldcloud.core import pagination, permissions_utils
+from qfieldcloud.core import permissions_utils
+from qfieldcloud.core.drf_utils import pagination
 from qfieldcloud.core.models import Organization, OrganizationMember
 from qfieldcloud.core.serializers import OrganizationMemberSerializer
 from rest_framework import generics, permissions, status

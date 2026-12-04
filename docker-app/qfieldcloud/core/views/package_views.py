@@ -12,8 +12,8 @@ from drf_spectacular.utils import (
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core import exceptions
 from qfieldcloud.core import permissions_utils as perms
+from qfieldcloud.core.drf_utils.negotiation import RawFileContentNegotiation
 from qfieldcloud.core.models import PackageJob
-from qfieldcloud.core.negotiation import RawFileContentNegotiation
 from qfieldcloud.core.serializers import LatestPackageSerializer
 from qfieldcloud.core.utils2 import storage
 from qfieldcloud.filestorage.models import (

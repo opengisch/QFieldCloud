@@ -388,10 +388,10 @@ REST_FRAMEWORK = {
         "rest_framework.authentication.SessionAuthentication",
     ],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-    "EXCEPTION_HANDLER": "qfieldcloud.core.rest_utils.exception_handler",
+    "EXCEPTION_HANDLER": "qfieldcloud.core.drf_utils.utils.exception_handler",
     "DEFAULT_RENDERER_CLASSES": DEFAULT_RENDERER_CLASSES,
     "DEFAULT_PARSER_CLASSES": [
-        "qfieldcloud.core.drf_utils.ObjectJSONParser",
+        "qfieldcloud.core.drf_utils.parsers.ObjectJSONParser",
         "rest_framework.parsers.FormParser",
         "rest_framework.parsers.MultiPartParser",
     ],
