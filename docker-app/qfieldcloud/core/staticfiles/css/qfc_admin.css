@@ -158,6 +158,28 @@ a.text-important {
 }
 /* /Common sense browser defaults */
 
+/* Pagination improvements */
+.inline-pagination a {
+    color: var(--color-primary-600);
+}
+
+/* The currently selected page should be bold, not medium */
+.inline-pagination .font-medium {
+    font-size: 1.125em;
+    font-weight: bold;
+}
+
+/* The only (very fragile) way to select the pagination bar at the bottom of the page. */
+#main > div:last-child a {
+    color: var(--color-primary-600);
+}
+
+/* The currently selected page should be bold, not medium */
+#main > div:last-child .font-medium {
+    font-size: 1.125em;
+    font-weight: bold;
+}
+/* /Pagination improvements */
 
 /* Unstyled tables in readonly fields, e.g. auditlog's "Changes" */
 .readonly:has(> table) {
