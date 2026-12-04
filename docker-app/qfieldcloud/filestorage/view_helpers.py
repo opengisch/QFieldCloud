@@ -317,7 +317,6 @@ def download_field_file(
         if as_attachment:
             parameters.update(
                 {
-                    "ResponseContentType": "application.force-download",
                     "ResponseContentDisposition": f'attachment;filename="{filename}"',
                 }
             )
