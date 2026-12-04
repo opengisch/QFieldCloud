@@ -38,7 +38,7 @@ cryptography==50.0.2
     #   pyjwt
 deprecated==3.0.1
     # via -r requirements.in
-django==5.2.17
+django==5.2.20
     # via
     #   -r requirements.in
     #   django-allauth
