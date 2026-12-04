@@ -402,6 +402,32 @@ class QfcTestCase(APITransactionTestCase):
             response = self.client.get(f"/api/v1/projects/{project.id}/seed/json2qgis/")
             self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_seed_files_download_with_non_json_accept_header_succeeds(self):
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+
+        for url_path, field_name, content in (
+            ("xlsform", "xlsform_file", b"fake xlsform"),
+            ("json2qgis", "json2qgis_file", b'{"a": 1}'),
+        ):
+            with self.subTest(url_path=url_path):
+                project = Project.objects.create(
+                    name=f"seed_{url_path}_accept", owner=self.user1, is_public=False
+                )
+                ProjectSeed.objects.create(
+                    project=project,
+                    extent=Polygon.from_bbox(projectseed_utils.DEFAULT_PROJECT_EXTENT),
+                    settings={"schemaId": ProjectSeed.SETTINGS_SCHEMA_ID},
+                    **{field_name: ContentFile(content, f"seed_{url_path}.bin")},
+                )
+
+                response = self.client.get(
+                    f"/api/v1/projects/{project.id}/seed/{url_path}/",
+                    headers={"Accept": "application/octet-stream"},
+                )
+
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.assertEqual(b"".join(response.streaming_content), content)
+
     def test_create_project_with_seed_no_xlsform(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
