@@ -106,6 +106,7 @@ class ExplicitDeletionOfLastFileVersionError(QFieldCloudError):
     code = "explicit_deletion_of_last_version"
     message = "Explicit deletion of last file version is not allowed!"
     status_code = status.HTTP_400_BAD_REQUEST
+    log_as_error = False
 
 
 class ObjectNotFoundError(QFieldCloudError):
