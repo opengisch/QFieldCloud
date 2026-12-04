@@ -1145,3 +1145,54 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         # nonexistent file
         response = self._get_file_metadata(self.u1, self.p1, "nonexistent.file")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_download_file_with_non_json_accept_header_succeeds(self):
+        self.assertFileUploaded(self.u1, self.p1, "data.gpkg", StringIO("Hello!"))
+
+        response = self._download_file(
+            self.u1,
+            self.p1,
+            "data.gpkg",
+            headers={"Accept": "application/geopackage+sqlite3"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsInstance(response, FileResponse)
+        self.assertEqual(b"".join(response.streaming_content), b"Hello!")
+
+    def test_download_thumbnail_with_non_json_accept_header_succeeds(self):
+        self.p1.thumbnail = ContentFile(b"\x89PNG fake", "thumbnail.png")
+        self.p1.save()
+
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.t1.key)
+        response = self.client.get(
+            reverse(
+                "filestorage_project_thumbnails", kwargs={"project_id": self.p1.id}
+            ),
+            headers={"Accept": "image/png"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(b"".join(response.streaming_content), b"\x89PNG fake")
+
+    def test_download_avatar_with_non_json_accept_header_succeeds(self):
+        self.u1.useraccount.avatar = ContentFile("<svg />", "avatar.svg")
+        self.u1.useraccount.save()
+
+        response = self.client.get(
+            reverse("filestorage_avatars", kwargs={"public_id": self.u1.public_id}),
+            headers={"Accept": "image/svg+xml"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(b"".join(response.streaming_content), b"<svg />")
+
+    def test_list_files_with_non_json_accept_header_fails(self):
+        """Only raw file responses ignore the `Accept` header, JSON endpoints still respect it."""
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.t1.key)
+        response = self.client.get(
+            reverse("filestorage_list_files", kwargs={"project_id": self.p1.id}),
+            headers={"Accept": "application/geopackage+sqlite3"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_406_NOT_ACCEPTABLE)

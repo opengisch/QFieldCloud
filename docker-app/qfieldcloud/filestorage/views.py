@@ -24,6 +24,7 @@ from qfieldcloud.core import (
 from qfieldcloud.core.models import (
     UserAccount,
 )
+from qfieldcloud.core.negotiation import RawFileContentNegotiation
 from qfieldcloud.filestorage.models import (
     File,
 )
@@ -128,6 +129,7 @@ class FileMetadataView(generics.RetrieveAPIView):
 
 class FileCrudView(views.APIView):
     permission_classes = [permissions.IsAuthenticated, FileCrudViewPermissions]
+    content_negotiation_class = RawFileContentNegotiation
 
     def get(self, request: Request, project_id: UUID, filename: str):
         return download_project_file_version(
@@ -191,6 +193,7 @@ class ProjectMetaFileReadView(views.APIView):
         permissions.IsAuthenticated,
         FileCrudViewPermissions,
     ]
+    content_negotiation_class = RawFileContentNegotiation
 
     def get(self, request: Request, project_id: UUID) -> HttpResponseBase:
         project = get_object_or_404(
@@ -207,6 +210,7 @@ class ProjectMetaFileReadView(views.APIView):
 
 class AvatarFileReadView(views.APIView):
     permission_classes = []
+    content_negotiation_class = RawFileContentNegotiation
 
     def get(
         self, request: Request, public_id: str, filename: str = ""
