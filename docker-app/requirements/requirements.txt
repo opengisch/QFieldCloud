@@ -13,11 +13,11 @@ attrs==26.1.0
     #   referencing
 beautifulsoup4==4.15.0
     # via django-bootstrap4
-boto3==1.43.126
+boto3==1.44.16
     # via -r requirements.in
 boto3-stubs==1.44.7
     # via -r requirements.in
-botocore==1.43.127
+botocore==1.44.18
     # via
     #   boto3
     #   s3transfer
