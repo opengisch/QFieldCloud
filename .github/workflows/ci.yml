@@ -74,6 +74,7 @@ jobs:
             dockerfile: docker-app/Dockerfile
             docker_context: docker-app
             docker_target: webserver_runtime
+            platforms: linux/amd64,linux/arm64
             # Whether to publish an exact commit tag for CI consumers.
             required_for_tests: false
             # Whether to publish edge or version tags for deployments.
@@ -84,6 +85,7 @@ jobs:
             dockerfile: docker-app/Dockerfile
             docker_context: docker-app
             docker_target: webserver_test
+            platforms: linux/amd64
             required_for_tests: true
             publish_runtime: false
 
@@ -92,6 +94,7 @@ jobs:
             dockerfile: docker-app/Dockerfile
             docker_context: docker-app
             docker_target: worker_wrapper_runtime
+            platforms: linux/amd64,linux/arm64
             required_for_tests: true
             publish_runtime: true
 
@@ -102,6 +105,8 @@ jobs:
             compose_service: qgis3
             dockerfile: docker-qgis/Dockerfile
             docker_context: docker-qgis
+            # TODO update when qgis apt repositories include arm64
+            platforms: linux/amd64
             required_for_tests: false
             publish_runtime: true
 
@@ -110,6 +115,8 @@ jobs:
             compose_service: qgis3
             dockerfile: docker-qgis/Dockerfile
             docker_context: docker-qgis
+            # TODO update when qgis apt repositories include arm64
+            platforms: linux/amd64
             required_for_tests: true
             publish_runtime: true
 
@@ -118,6 +125,8 @@ jobs:
             compose_service: qgis4
             dockerfile: docker-qgis/Dockerfile
             docker_context: docker-qgis
+            # TODO update when qgis apt repositories include arm64
+            platforms: linux/amd64
             required_for_tests: true
             publish_runtime: true
 
@@ -125,6 +134,7 @@ jobs:
             service_name: nginx
             dockerfile: docker-nginx/Dockerfile
             docker_context: docker-nginx
+            platforms: linux/amd64,linux/arm64
             required_for_tests: true
             publish_runtime: true
 
@@ -132,6 +142,7 @@ jobs:
             service_name: createbuckets
             dockerfile: docker-createbuckets/Dockerfile
             docker_context: docker-createbuckets
+            platforms: linux/amd64,linux/arm64
             required_for_tests: true
             publish_runtime: true
 
@@ -189,6 +200,10 @@ jobs:
           username: ${{ secrets.DOCKER_HUB_USERNAME }}
           password: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
 
+      - name: Set up QEMU
+        if: env.PUBLISH_RUNTIME == 'true'
+        uses: docker/setup-qemu-action@v4
+
       - name: Set up Docker Buildx
         if: env.BUILD_FOR_TESTS == 'true' || env.PUBLISH_RUNTIME == 'true'
         uses: docker/setup-buildx-action@v4
@@ -224,6 +239,7 @@ jobs:
           file: ${{ matrix.services.dockerfile }}
           context: ${{ matrix.services.docker_context }}
           push: true
+          platforms: ${{ env.PUBLISH_RUNTIME == 'true' && matrix.services.platforms || 'linux/amd64' }}
           target: ${{ matrix.services.docker_target }}
           build-args: ${{ steps.compose_build.outputs.build_args }}
           tags: |
