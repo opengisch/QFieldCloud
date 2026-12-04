@@ -1,6 +1,6 @@
 import logging
 
-from django.db.models.signals import post_save
+from django.db.models.signals import post_save, pre_delete
 from django.dispatch import receiver
 
 from qfieldcloud.core.exceptions import UnexpectedProjectCollaboratorError
@@ -10,9 +10,28 @@ from qfieldcloud.core.models import (
     ProjectCollaborator,
 )
 from qfieldcloud.project.enums import ProjectCollaboratorRole
-from qfieldcloud.project.models import Project
+from qfieldcloud.project.models import Project, Tag
 
 logger = logging.getLogger(__name__)
+
+
+@receiver(pre_delete, sender=Project)
+def prune_private_tags_before_project_delete(sender, instance, **kwargs):
+    """Delete the private tags of the project that is being deleted and are not used by any other project.
+
+    Runs in the same transaction as the project delete, so a failed delete keeps the tags.
+    """
+    project_tag_links = Project.tags.through.objects
+    tag_ids_on_project = project_tag_links.filter(project_id=instance.pk).values(
+        "tag_id"
+    )
+    tag_ids_on_other_projects = project_tag_links.exclude(
+        project_id=instance.pk
+    ).values("tag_id")
+
+    Tag.objects.private().filter(pk__in=tag_ids_on_project).exclude(  # type: ignore[attr-defined]
+        pk__in=tag_ids_on_other_projects
+    ).delete()
 
 
 @receiver(post_save, sender=Project)
