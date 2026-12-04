@@ -233,8 +233,18 @@ a.text-important {
     color: var(--color-base-400);
 }
 
+.qfc-card-icon-button {
+    display: inline-flex;
+    padding: 0.125rem;
+    color: var(--color-base-400);
+    border-radius: var(--border-radius, 6px);
+    cursor: pointer;
+}
+
 .qfc-dashboard-period:hover,
-.qfc-dashboard-period:focus-visible {
+.qfc-dashboard-period:focus-visible,
+.qfc-card-icon-button:hover,
+.qfc-card-icon-button:focus-visible {
     color: var(--qfc-card-important);
     background-color: var(--qfc-card-muted);
 }

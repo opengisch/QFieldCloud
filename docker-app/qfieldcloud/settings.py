@@ -716,6 +716,7 @@ QFIELDCLOUD_TEST_SKIP_VIEW_ADMIN_URLS = (
     "/admin/password_change/",
     "/admin/password_change/done/",
     "/admin/autocomplete/",
+    "/admin/dashboards/refresh/",
     "/admin/core/delta/add/",
     "/admin/core/job/add/",
     "/admin/axes/accessattempt/add/",

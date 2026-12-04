@@ -1,3 +1,4 @@
+import inspect
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -102,6 +103,13 @@ class AbstractCard(ABC, Generic[StatsT]):
     hint: StrOrPromise
     uses_period = True
 
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """Adds every card class that is not abstract to the `card_registry`."""
+        super().__init_subclass__(**kwargs)
+
+        if not inspect.isabstract(cls):
+            card_registry.register(cls)
+
     @classmethod
     def get_cache_key(cls, period: str | None) -> str:
         """Returns the cache key for stats of the card for a given `period`, if any.
@@ -154,6 +162,29 @@ class AbstractCard(ABC, Generic[StatsT]):
         return render_to_string(
             self.template, self.get_context_data(card_period, stats)
         )
+
+
+class CardRegistry:
+    def __init__(self) -> None:
+        self._card_classes: set[type[AbstractCard[Any]]] = set()
+
+    def register(self, card_class: "type[AbstractCard[Any]]") -> None:
+        self._card_classes.add(card_class)
+
+    def clear_cache(self) -> None:
+        """Removes the cached stats of every card, for every period, if any, so the next request recomputes them."""
+        cache_keys: set[str] = set()
+
+        for card_class in self._card_classes:
+            cache_keys.add(card_class.get_cache_key(None))
+
+            for period in DASHBOARD_PERIODS:
+                cache_keys.add(card_class.get_cache_key(period))
+
+        cache.delete_many(list(cache_keys))
+
+
+card_registry = CardRegistry()
 
 
 class StatCard(AbstractCard[StatsT]):
@@ -231,22 +262,25 @@ class DashboardContext(TypedDict):
         dashboard_period: the key of the selected period, e.g. "30d"
         dashboard_period_title: the title of the selected period, e.g. "Last 30 days"
         dashboard_periods: the periods to pick from, `DASHBOARD_PERIODS`
+        refresh: whether to show the button clearing the cached stats of every card
     """
 
     dashboard_cards: list[dict[str, Any]]
     dashboard_period: str
     dashboard_period_title: StrOrPromise
     dashboard_periods: dict[str, DashboardPeriod]
+    refresh: bool
 
 
 def get_dashboard_context(
-    request: HttpRequest, dashboard: list[DashboardEntry]
+    request: HttpRequest, dashboard: list[DashboardEntry], refresh: bool = False
 ) -> DashboardContext:
     """Returns the template context of a dashboard and its period picker.
 
     Args:
         request: the request, its `period` parameter picks the period
         dashboard: the cards in the dashboard
+        refresh: whether to show the button clearing the cached stats of every card
     """
     period = get_period(request.GET)
     dashboard_cards = []
@@ -265,4 +299,5 @@ def get_dashboard_context(
         "dashboard_period": period,
         "dashboard_period_title": DASHBOARD_PERIODS[period]["title"],
         "dashboard_periods": DASHBOARD_PERIODS,
+        "refresh": refresh,
     }

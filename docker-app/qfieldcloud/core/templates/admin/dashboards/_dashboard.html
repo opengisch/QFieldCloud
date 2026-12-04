@@ -2,6 +2,16 @@
 <div class="qfc-dashboard-toolbar">
     <span class="qfc-dashboard-toolbar-label">{% trans "Dashboard shows" %}</span>
     {% include "admin/dashboards/_period_picker.html" with periods=dashboard_periods selected=dashboard_period selected_title=dashboard_period_title %}
+
+    {% if refresh %}
+        <form method="post" action="{% url 'admin:refresh_dashboards' %}">
+            {% csrf_token %}
+            <input type="hidden" name="period" value="{{ dashboard_period }}">
+            <button type="submit" class="qfc-card-icon-button" title="{% trans 'Refresh' %}" aria-label="{% trans 'Refresh' %}">
+                <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+            </button>
+        </form>
+    {% endif %}
 </div>
 
 <div class="qfc-dashboard">
