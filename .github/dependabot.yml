@@ -12,6 +12,7 @@ updates:
     directories:
       - "/docker-app/requirements"
       - "/docker-qgis"
+      - "/docker-purgeobjects"
     schedule:
       interval: "weekly"
     cooldown:
