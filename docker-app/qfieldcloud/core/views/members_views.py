@@ -1,10 +1,11 @@
 from django.contrib.auth import get_user_model
-from django.core.exceptions import ObjectDoesNotExist
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.utils.translation import gettext as _
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from qfieldcloud.core import pagination, permissions_utils
 from qfieldcloud.core.models import Organization, OrganizationMember
 from qfieldcloud.core.serializers import OrganizationMemberSerializer
+from qfieldcloud.subscription.exceptions import ReachedMaxOrganizationMembersError
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
@@ -54,12 +55,15 @@ class ListCreateMembersView(generics.ListCreateAPIView):
 
         organization_obj = Organization.objects.get(username=organization)
         member_obj = User.objects.get(username=request.data["member"])
-        serializer.save(
-            member=member_obj,
-            organization=organization_obj,
-            created_by=request.user,
-            updated_by=request.user,
-        )
+        try:
+            serializer.save(
+                member=member_obj,
+                organization=organization_obj,
+                created_by=request.user,
+                updated_by=request.user,
+            )
+        except ValidationError as err:
+            ReachedMaxOrganizationMembersError.raise_from_validation_error(err)
 
         try:
             headers = {"Location": str(serializer.data[api_settings.URL_FIELD_NAME])}
