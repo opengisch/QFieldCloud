@@ -1,18 +1,22 @@
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.core.files.storage import storages
-from django.db.models import QuerySet
+from django.db.models import Count, F, QuerySet
 from django.forms import ModelForm, fields, widgets
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 from django.utils.safestring import SafeText
 from django.utils.translation import gettext_lazy as _
-from unfold.decorators import action
+from unfold.contrib.filters.admin import RadioFilter
+from unfold.decorators import action, display
 from unfold.sections import TableSection
 from unfold.widgets import SELECT_CLASSES
+
+if TYPE_CHECKING:
+    from django_stubs_ext import StrOrPromise
 
 from qfieldcloud.core.admin import (
     QfcStackedInline,
@@ -38,6 +42,7 @@ from qfieldcloud.project.models import (
     QgisLayer,
     QgisLayerField,
     QgisProject,
+    Tag,
 )
 
 
@@ -677,6 +682,84 @@ class ProjectAdmin(QFieldCloudModelAdmin):
         )
 
 
+class TagKindFilter(RadioFilter):
+    """Filter tags by kind: system tags, or private tags by owner type."""
+
+    title = _("kind")
+    parameter_name = "kind"
+
+    SYSTEM = "system"
+    PERSON = "person"
+    ORGANIZATION = "organization"
+
+    OWNER_TYPES = {
+        PERSON: User.Type.PERSON,
+        ORGANIZATION: User.Type.ORGANIZATION,
+    }
+
+    def lookups(self, request, model_admin):
+        return [
+            (self.SYSTEM, _("System")),
+            (self.PERSON, _("Person")),
+            (self.ORGANIZATION, _("Organization")),
+        ]
+
+    def queryset(self, request, queryset):
+        value = self.value()
+
+        if value == self.SYSTEM:
+            return queryset.system()
+
+        if value in self.OWNER_TYPES:
+            return queryset.filter(owner__type=self.OWNER_TYPES[value])
+
+        return queryset
+
+
+class TagAdmin(QFieldCloudModelAdmin):
+    list_display = (
+        "name",
+        "kind",
+        "owner",
+        "projects_count",
+        "created_at",
+    )
+    list_filter = (TagKindFilter,)
+    list_filter_submit = True
+    search_fields = (
+        "name__icontains",
+        "owner__username__iexact",
+    )
+    fields = (
+        "name",
+        "owner",
+        "created_at",
+    )
+    readonly_fields = ("created_at",)
+    autocomplete_fields = ("owner",)
+    list_select_related = ("owner",)
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[Tag]:
+        return super().get_queryset(request).annotate(projects_count=Count("projects"))
+
+    @display(description=_("Projects"), ordering="projects_count")
+    def projects_count(self, instance: Tag) -> int:
+        return instance.projects_count  # type: ignore[attr-defined]
+
+    # System tags first, they have no owner.
+    @display(
+        description=_("Kind"),
+        ordering=F("owner").asc(nulls_first=True),
+        label={TagKindFilter.SYSTEM: "info", "private": "default"},
+    )
+    def kind(self, instance: Tag) -> "tuple[str, StrOrPromise]":
+        if instance.is_system:
+            return TagKindFilter.SYSTEM, _("System")
+
+        return "private", _("Private")
+
+
 qfc_admin_site.register(Project, ProjectAdmin)
 qfc_admin_site.register(QgisLayer, LayerAdmin)
 qfc_admin_site.register(QgisLayerField, LayerFieldAdmin)
+qfc_admin_site.register(Tag, TagAdmin)
