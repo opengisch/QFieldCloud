@@ -428,7 +428,7 @@ class QfcTestCase(APITransactionTestCase):
         # cannot add a new member
         with self.assertRaisesMessage(
             ValidationError,
-            "Cannot add new organization members, account limit has been reached.",
+            "Cannot add new organization members, the subscription limit of maximum 1 member(s) has been reached.",
         ):
             OrganizationMember.objects.create(member=u4, organization=o)
 
@@ -444,7 +444,7 @@ class QfcTestCase(APITransactionTestCase):
 
         with self.assertRaisesMessage(
             ValidationError,
-            "Cannot add new organization members, account limit has been reached.",
+            "Cannot add new organization members, the subscription limit of maximum 2 member(s) has been reached.",
         ):
             # Org has already reached member limit of 2:
             # Owner (u1) + one regular member (u2)

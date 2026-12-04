@@ -885,9 +885,11 @@ class OrganizationMember(models.Model):
             if max_allowed_members > -1 and current_members >= max_allowed_members:
                 raise ValidationError(
                     _(
-                        "Cannot add new organization members, account limit has been reached."
+                        "Cannot add new organization members, "
+                        "the subscription limit of maximum %(max_members)s member(s) has been reached."
                     ),
                     code=ReachedMaxOrganizationMembersError.code,
+                    params={"max_members": max_allowed_members},
                 )
 
         return super().clean()
