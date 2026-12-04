@@ -1,0 +1,13 @@
+{% load i18n %}
+<div class="qfc-dashboard-toolbar">
+    <span class="qfc-dashboard-toolbar-label">{% trans "Dashboard shows" %}</span>
+    {% include "admin/dashboards/_period_picker.html" with periods=dashboard_periods selected=dashboard_period selected_title=dashboard_period_title %}
+</div>
+
+<div class="qfc-dashboard">
+    {% for card in dashboard_cards %}
+        <div class="qfc-dashboard-cell" style="--qfc-columns: {{ card.columns }}; --qfc-rows: {{ card.rows }}">
+            {{ card.html }}
+        </div>
+    {% endfor %}
+</div>

@@ -69,6 +69,10 @@ from unfold.widgets import (
     UnfoldAdminSelectWidget,
 )
 
+from qfieldcloud.core.admin_dashboards.base import (
+    DashboardEntry,
+    get_dashboard_context,
+)
 from qfieldcloud.core.models import (
     ApplyJob,
     ApplyJobDelta,
@@ -364,6 +368,43 @@ class ModelAdminNoPkOrderChangeListMixin:
         return NoPkOrderChangeList
 
 
+class DashboardChangeList(NoPkOrderChangeList):
+    def get_filters_params(
+        self, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Return the filters params, but remove the dashboard-specific params."""
+        lookup_params = super().get_filters_params(params)
+        lookup_params.pop("period", None)
+
+        return lookup_params
+
+
+class ModelAdminDashboardMixin:
+    """Shows the `dashboard` cards and a period picker above the changelist.
+
+    Attributes:
+        dashboard: the cards above the list, if empty no dashboard is shown
+    """
+
+    dashboard: list[DashboardEntry] = []
+    list_before_template = "admin/dashboards/changelist.html"
+
+    def get_changelist(self, request, **kwargs):
+        if self.dashboard:
+            return DashboardChangeList
+
+        return super().get_changelist(request, **kwargs)  # type: ignore[misc]
+
+    def changelist_view(self, request, extra_context=None):
+        if self.dashboard:
+            if extra_context is None:
+                extra_context = {}
+
+            extra_context.update(get_dashboard_context(request, self.dashboard))
+
+        return super().changelist_view(request, extra_context)  # type: ignore[misc]
+
+
 class ModelAdminEstimateCountMixin:
     # Avoid repetitive counting large list views.
     # Instead use pg metadata estimate.
@@ -487,6 +528,7 @@ class ModelAdminSearchableForeignKeySelectMixin:
 
 class QFieldCloudModelAdmin(  # type: ignore
     ModelAdminSearchableForeignKeySelectMixin,
+    ModelAdminDashboardMixin,
     ModelAdminNoPkOrderChangeListMixin,
     ModelAdminEstimateCountMixin,
     ModelAdminSearchParserMixin,
