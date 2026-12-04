@@ -1,6 +1,7 @@
 import logging
 
-from django.db.models.signals import post_save
+from django.db.models import Count
+from django.db.models.signals import post_save, pre_delete
 from django.dispatch import receiver
 
 from qfieldcloud.core.exceptions import UnexpectedProjectCollaboratorError
@@ -10,9 +11,39 @@ from qfieldcloud.core.models import (
     ProjectCollaborator,
 )
 from qfieldcloud.project.enums import ProjectCollaboratorRole
-from qfieldcloud.project.models import Project
+from qfieldcloud.project.models import Project, Tag
 
 logger = logging.getLogger(__name__)
+
+
+@receiver(pre_delete, sender=Project)
+def prune_private_tags_before_project_delete(sender, instance, **kwargs):
+    """Delete the private tags of the project that is being deleted and are not used by any other project.
+
+    Runs in the same transaction as the project delete, so a failed delete keeps the tags.
+    """
+    tags_to_delete_qs = (
+        Tag.objects.private()  # type: ignore[attr-defined]
+        .annotate(projects_count=Count("projects"))
+        .filter(
+            projects=instance,
+            projects_count=1,
+        )
+    )
+
+    logger.info(
+        "Deleting %d private tags of %s used only by the deleted project id %s:\n%s",
+        tags_to_delete_qs.count(),
+        instance.owner.username,
+        instance.pk,
+        "\n".join(tags_to_delete_qs.values_list("name", flat=True)),
+    )
+
+    # The total also counts the deleted project-tag links, so read the tag count only.
+    _, count_per_model = tags_to_delete_qs.delete()
+    deleted_tags_count = count_per_model.get(Tag._meta.label, 0)
+
+    logger.info("Deleted %d private tags.", deleted_tags_count)
 
 
 @receiver(post_save, sender=Project)
