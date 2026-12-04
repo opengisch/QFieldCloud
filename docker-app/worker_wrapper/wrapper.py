@@ -65,7 +65,7 @@ class JobError(Exception):
 
         Args:
             *args: the exception arguments, usually the error message.
-            log_as_error: if `False`, the failed job is logged as info level instead of error level, so it is not sent to Sentry.
+            log_as_error: if `False`, the failed job gets logged as info instead of an error, so it won't be sent to Sentry.
         """
         super().__init__(*args)
 
@@ -382,8 +382,8 @@ class JobRun:
             if isinstance(err, requests.exceptions.ReadTimeout):
                 feedback["error_timeout"] = True
 
-            # expected job failures are not system errors
-            # and should not be logged as error, therefore sent to Sentry
+            # Expected job failures aren't actual system errors
+            # so skip logging them as errors and don't send them to Sentry.
             if isinstance(err, JobError) and not err.log_as_error:
                 log_level = logging.INFO
             else:
@@ -752,8 +752,8 @@ class ProcessProjectfileJobRun(JobRun):
     def after_docker_run(self) -> None:
         project = self.job.project
 
-        # The QGIS project file might have been deleted while the job was running.
-        # Then the processed details are obsolete and there is no file version to attach them to.
+        # The QGIS project file could have been deleted during the job execution (job status `STARTED`).
+        # Making the processed details outdated and leaving no file version to link them to.
         if not project.has_the_qgis_file:
             raise JobError(
                 "The QGIS project file was deleted while the job was running.",
