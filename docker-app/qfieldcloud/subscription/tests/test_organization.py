@@ -1,5 +1,7 @@
 import logging
 
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError
+from django.forms import modelform_factory
 from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.authentication.models import AuthToken
@@ -424,7 +426,10 @@ class QfcTestCase(APITransactionTestCase):
         set_subscription(o, "plus1", max_organization_members=1)
 
         # cannot add a new member
-        with self.assertRaises(ReachedMaxOrganizationMembersError):
+        with self.assertRaisesMessage(
+            ValidationError,
+            "Cannot add new organization members, the subscription limit of maximum 1 member(s) has been reached.",
+        ):
             OrganizationMember.objects.create(member=u4, organization=o)
 
     def test_max_organization_members_raises_when_adding_new_member_over_limit(self):
@@ -437,10 +442,58 @@ class QfcTestCase(APITransactionTestCase):
 
         OrganizationMember.objects.create(member=u2, organization=o)
 
-        with self.assertRaises(ReachedMaxOrganizationMembersError):
+        with self.assertRaisesMessage(
+            ValidationError,
+            "Cannot add new organization members, the subscription limit of maximum 2 member(s) has been reached.",
+        ):
             # Org has already reached member limit of 2:
             # Owner (u1) + one regular member (u2)
             OrganizationMember.objects.create(member=u3, organization=o)
+
+    def test_max_organization_members_allows_editing_existing_member(self):
+        u1 = Person.objects.create(username="u1")
+        u2 = Person.objects.create(username="u2")
+        o = Organization.objects.create(username="o2", organization_owner=u1)
+
+        set_subscription(o, max_organization_members=2)
+
+        member = OrganizationMember.objects.create(member=u2, organization=o)
+
+        # Org has already reached member limit of 2, but editing an existing member does not add a new one
+        member.role = OrganizationMember.Roles.ADMIN
+        member.save()
+
+        member.refresh_from_db()
+        self.assertEqual(member.role, OrganizationMember.Roles.ADMIN)
+
+    def test_max_organization_members_is_a_form_error_when_adding_new_member_over_limit(
+        self,
+    ):
+        """The admin inline validates members with a model form, which must show the error instead of crashing."""
+        u1 = Person.objects.create(username="u1")
+        u2 = Person.objects.create(username="u2")
+        u3 = Person.objects.create(username="u3")
+        o = Organization.objects.create(username="o2", organization_owner=u1)
+
+        set_subscription(o, max_organization_members=2)
+
+        OrganizationMember.objects.create(member=u2, organization=o)
+
+        form_class = modelform_factory(
+            OrganizationMember, fields=("organization", "member", "role")
+        )
+        form = form_class(
+            data={
+                "organization": o.pk,
+                "member": u3.pk,
+                "role": OrganizationMember.Roles.MEMBER,
+            }
+        )
+
+        self.assertFalse(form.is_valid())
+        self.assertTrue(
+            form.has_error(NON_FIELD_ERRORS, ReachedMaxOrganizationMembersError.code)
+        )
 
     def test_transfer_ownership_of_organization_preserves_subscription(self):
         user1 = Person.objects.create_user(username="user1")

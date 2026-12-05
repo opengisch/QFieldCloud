@@ -1,3 +1,7 @@
+from typing import NoReturn
+
+from django.core.exceptions import NON_FIELD_ERRORS
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import status
 
 
@@ -38,6 +42,22 @@ class QFieldCloudError(Exception):
 
     def __str__(self):
         return self.message
+
+    @classmethod
+    def raise_from_validation_error(
+        cls, validation_error: DjangoValidationError
+    ) -> NoReturn:
+        """Raise this error if the Django `ValidationError` has a non-field error with the same `code`, otherwise re-raise the `ValidationError`."""
+        if hasattr(validation_error, "error_dict"):
+            errors = validation_error.error_dict.get(NON_FIELD_ERRORS, [])
+        else:
+            errors = validation_error.error_list
+
+        for error in errors:
+            if error.code == cls.code:
+                raise cls(detail=error.messages[0]) from validation_error
+
+        raise validation_error
 
 
 class AuthenticationFailedError(QFieldCloudError):

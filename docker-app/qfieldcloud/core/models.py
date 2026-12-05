@@ -867,16 +867,30 @@ class OrganizationMember(models.Model):
     natural_key.dependencies = ["core.organization", "core.user"]  # type: ignore[attr-defined]
 
     def clean(self) -> None:
+        # missing required fields are reported by the field validation
+        if not self.organization or not self.member:
+            return super().clean()
+
         if self.organization.organization_owner == self.member:
             raise ValidationError(_("Cannot add the organization owner as a member."))
 
-        subscription = self.organization.useraccount.current_subscription
+        # the members limit applies only when adding a new member,
+        # editing existing members must still be possible
+        if self._state.adding:
+            subscription = self.organization.useraccount.current_subscription
 
-        max_allowed_members = subscription.max_allowed_organization_members
-        current_members = subscription.organization_members_count
+            max_allowed_members = subscription.max_allowed_organization_members
+            current_members = subscription.organization_members_count
 
-        if max_allowed_members > -1 and current_members >= max_allowed_members:
-            raise ReachedMaxOrganizationMembersError
+            if max_allowed_members > -1 and current_members >= max_allowed_members:
+                raise ValidationError(
+                    _(
+                        "Cannot add new organization members, "
+                        "the subscription limit of maximum %(max_members)s member(s) has been reached."
+                    ),
+                    code=ReachedMaxOrganizationMembersError.code,
+                    params={"max_members": max_allowed_members},
+                )
 
         return super().clean()
 
