@@ -674,6 +674,10 @@ class AbstractSubscription(models.Model):
     @property
     def plan(self) -> Plan:
         if self.is_trialing:
+            assert self.trial_plan is not None, (
+                f"Subscription {self.pk} is trialing without a trial plan."
+            )
+
             return self.trial_plan
 
         return self.regular_plan
