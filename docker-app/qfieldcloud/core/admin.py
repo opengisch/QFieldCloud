@@ -80,6 +80,7 @@ from qfieldcloud.core.admin_dashboards.cards import (
     ActiveUsersCard,
     NewJobsCard,
     NewProjectsCard,
+    StorageCard,
 )
 from qfieldcloud.core.admin_dashboards.periods_utils import get_period
 from qfieldcloud.core.models import (
@@ -123,8 +124,9 @@ class QfcAdminSite(UnfoldAdminSite):
 
     dashboard: list[DashboardEntry] = [
         DashboardEntry(ActiveUsersCard),
-        DashboardEntry(NewProjectsCard, columns=2),
-        DashboardEntry(NewJobsCard, columns=2),
+        DashboardEntry(NewProjectsCard, columns=2, rows=2),
+        DashboardEntry(NewJobsCard, columns=2, rows=2),
+        DashboardEntry(StorageCard),
     ]
 
     def __init__(self, *args, **kwargs) -> None:
