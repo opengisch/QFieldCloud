@@ -8,28 +8,26 @@ from rest_framework.test import APITestCase
 
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.models import (
-    Organization,
     OrganizationMember,
     Person,
     User,
     UserAccount,
 )
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 from qfieldcloud.core.tests.utils import set_subscription, setup_subscription_plans
-from qfieldcloud.project.models import Project
 
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(APITestCase):
+class QfcTestCase(QfcContentFixtureMixin, APITestCase):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        # Create a user
-        self.user1 = Person.objects.create_user(
-            username="user1", password="abc123", email="user1@example.com"
-        )
+        self.u1.email = "u1@example.com"
+        self.u1.set_password("abc123")
+        self.u1.save(update_fields=["email", "password"])
         self.token1 = AuthToken.objects.get_or_create(
-            user=self.user1,
+            user=self.u1,
             client_type=AuthToken.ClientType.QFIELD,
             user_agent="qfield|dev",
         )[0]
@@ -55,26 +53,14 @@ class QfcTestCase(APITestCase):
         )[0]
 
         # Activate Subscriptions
-        set_subscription((self.user1, self.user2, self.user3), "default_user")
-
-        # Create an organization
-        self.organization1 = Organization.objects.create(
-            username="organization1",
-            password="abc123",
-            type=2,
-            organization_owner=self.user1,
-        )
-
-        self.project1 = Project.objects.create(
-            name="project1", is_public=False, owner=self.user1
-        )
+        set_subscription((self.u1, self.user2, self.user3), "default_user")
 
         # Activate Subscriptions
-        set_subscription(self.organization1, "default_org")
+        set_subscription(self.o1, "default_org")
 
-        # Set user2 as member of organization1
+        # Set user2 as member of o1
         OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user2,
             role=OrganizationMember.Roles.MEMBER,
             is_public=True,
@@ -82,26 +68,26 @@ class QfcTestCase(APITestCase):
 
     def test_login(self):
         response = self.client.post(
-            "/api/v1/auth/login/", {"username": "user1", "password": "abc123"}
+            "/api/v1/auth/login/", {"username": "u1", "password": "abc123"}
         )
         self.assertTrue(status.is_success(response.status_code))
         self.assertTrue(isinstance(response.data["token"], str))
         self.assertNotEqual(response.data["token"], self.token1.key)
-        self.assertEqual(response.data["username"], "user1")
+        self.assertEqual(response.data["username"], "u1")
 
     def test_login_with_email(self):
         response = self.client.post(
-            "/api/v1/auth/login/", {"email": "user1@example.com", "password": "abc123"}
+            "/api/v1/auth/login/", {"email": "u1@example.com", "password": "abc123"}
         )
         self.assertTrue(status.is_success(response.status_code))
         self.assertTrue(isinstance(response.data["token"], str))
         self.assertNotEqual(response.data["token"], self.token1.key)
-        self.assertEqual(response.data["username"], "user1")
+        self.assertEqual(response.data["username"], "u1")
 
     def test_login_qfield_expire_other_token(self):
         self.client.credentials(HTTP_USER_AGENT="qfield|dev")
         response = self.client.post(
-            "/api/v1/auth/login/", {"username": "user1", "password": "abc123"}
+            "/api/v1/auth/login/", {"username": "u1", "password": "abc123"}
         )
         self.assertTrue(status.is_success(response.status_code))
         self.assertTrue(isinstance(response.data["token"], str))
@@ -109,11 +95,11 @@ class QfcTestCase(APITestCase):
         self.assertLess(
             AuthToken.objects.get(key=self.token1.key).expires_at, timezone.now()
         )
-        self.assertEqual(response.data["username"], "user1")
+        self.assertEqual(response.data["username"], "u1")
 
     def test_login_wrong_password(self):
         response = self.client.post(
-            "/api/v1/auth/login/", {"username": "user1", "password": "wrong_password"}
+            "/api/v1/auth/login/", {"username": "u1", "password": "wrong_password"}
         )
         self.assertTrue(status.is_client_error(response.status_code))
         self.assertFalse("token" in response.data)
@@ -121,10 +107,10 @@ class QfcTestCase(APITestCase):
     def test_get_user(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        response = self.client.get("/api/v1/users/user1/")
+        response = self.client.get("/api/v1/users/u1/")
 
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(response.data["username"], "user1")
+        self.assertEqual(response.data["username"], "u1")
         self.assertEqual(response.data["type"], 1)
         self.assertTrue("email" in response.json())
 
@@ -141,12 +127,12 @@ class QfcTestCase(APITestCase):
     def test_get_organization(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        response = self.client.get("/api/v1/users/organization1/")
+        response = self.client.get("/api/v1/users/o1/")
 
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(response.data["username"], "organization1")
+        self.assertEqual(response.data["username"], "o1")
         self.assertEqual(response.data["type"], 2)
-        self.assertEqual(response.data["organization_owner"], "user1")
+        self.assertEqual(response.data["organization_owner"], "u1")
         self.assertEqual(len(response.data["members"]), 1)
 
     def test_list_users(self):
@@ -160,8 +146,8 @@ class QfcTestCase(APITestCase):
         json = sorted(json, key=lambda k: k["username"])
 
         self.assertEqual(len(json), 4)
-        self.assertEqual(json[0]["username"], "organization1")
-        self.assertEqual(json[1]["username"], "user1")
+        self.assertEqual(json[0]["username"], "o1")
+        self.assertEqual(json[1]["username"], "u1")
         self.assertEqual(json[2]["username"], "user2")
         self.assertEqual(json[3]["username"], "user3")
 
@@ -190,16 +176,14 @@ class QfcTestCase(APITestCase):
         json = sorted(json, key=lambda k: k["username"])
 
         self.assertEqual(len(json), 3)
-        self.assertEqual(json[0]["username"], "user1")
+        self.assertEqual(json[0]["username"], "u1")
         self.assertEqual(json[1]["username"], "user2")
         self.assertEqual(json[2]["username"], "user3")
 
     def test_list_users_filter_for_organization(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        response = self.client.get(
-            f"/api/v1/users/?organization={self.organization1.username}"
-        )
+        response = self.client.get(f"/api/v1/users/?organization={self.o1.username}")
 
         self.assertTrue(status.is_success(response.status_code))
 
@@ -212,7 +196,7 @@ class QfcTestCase(APITestCase):
     def test_list_users_filter_for_project(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        response = self.client.get(f"/api/v1/users/?project={self.project1.id}")
+        response = self.client.get(f"/api/v1/users/?project={self.p1.id}")
 
         self.assertTrue(status.is_success(response.status_code))
 
@@ -220,17 +204,17 @@ class QfcTestCase(APITestCase):
         json = sorted(json, key=lambda k: k["username"])
 
         self.assertEqual(len(json), 3)
-        self.assertEqual(json[0]["username"], "organization1")
+        self.assertEqual(json[0]["username"], "o1")
         self.assertEqual(json[1]["username"], "user2")
         self.assertEqual(json[2]["username"], "user3")
 
     def test_get_the_authenticated_user(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        response = self.client.get("/api/v1/users/user1/")
+        response = self.client.get("/api/v1/users/u1/")
 
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(response.data["username"], "user1")
+        self.assertEqual(response.data["username"], "u1")
         self.assertEqual(response.data["type"], 1)
         self.assertTrue("email" in response.json())
 
@@ -238,7 +222,7 @@ class QfcTestCase(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
         response = self.client.patch(
-            "/api/v1/users/user1/",
+            "/api/v1/users/u1/",
             {
                 "first_name": "Charles",
                 "last_name": "Darwin",
@@ -247,7 +231,7 @@ class QfcTestCase(APITestCase):
         )
 
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(response.data["username"], "user1")
+        self.assertEqual(response.data["username"], "u1")
         self.assertEqual(response.data["type"], 1)
         self.assertEqual(response.data["first_name"], "Charles")
         self.assertEqual(response.data["last_name"], "Darwin")
@@ -265,7 +249,7 @@ class QfcTestCase(APITestCase):
 
         response = self.client.patch(
             "/api/v1/users/user2/",
-            {"username": "user1", "first_name": "Sasha"},
+            {"username": "u1", "first_name": "Sasha"},
             format="json",
         )
 
@@ -285,23 +269,23 @@ class QfcTestCase(APITestCase):
 
     def test_api_token_auth(self):
         response = self.client.post(
-            "/api/v1/auth/token/", {"username": "user1", "password": "abc123"}
+            "/api/v1/auth/token/", {"username": "u1", "password": "abc123"}
         )
 
         self.assertTrue(status.is_success(response.status_code))
         self.assertTrue(isinstance(response.data["token"], str))
         self.assertNotEqual(response.data["token"], self.token1.key)
-        self.assertEqual(response.data["username"], "user1")
+        self.assertEqual(response.data["username"], "u1")
 
     def test_api_token_auth_after_logout(self):
         response = self.client.post(
-            "/api/v1/auth/token/", {"username": "user1", "password": "abc123"}
+            "/api/v1/auth/token/", {"username": "u1", "password": "abc123"}
         )
 
         self.assertTrue(status.is_success(response.status_code))
         self.assertTrue(isinstance(response.data["token"], str))
         self.assertNotEqual(response.data["token"], self.token1.key)
-        self.assertEqual(response.data["username"], "user1")
+        self.assertEqual(response.data["username"], "u1")
 
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
         response = self.client.post("/api/v1/auth/logout/")
@@ -311,22 +295,22 @@ class QfcTestCase(APITestCase):
         self.client.credentials()
 
         response = self.client.post(
-            "/api/v1/auth/token/", {"username": "user1", "password": "abc123"}
+            "/api/v1/auth/token/", {"username": "u1", "password": "abc123"}
         )
 
         self.assertTrue(status.is_success(response.status_code))
         # The token should be different from before
         self.assertNotEqual(response.data["token"], self.token1.key)
-        self.assertEqual(response.data["username"], "user1")
+        self.assertEqual(response.data["username"], "u1")
 
     def test_user_account_is_created_for_each_user(self):
-        self.assertTrue(UserAccount.objects.filter(user=self.user1).exists())
+        self.assertTrue(UserAccount.objects.filter(user=self.u1).exists())
         self.assertTrue(UserAccount.objects.filter(user=self.user2).exists())
 
     def test_user_organizations(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        response = self.client.get("/api/v1/users/user1/organizations/")
+        response = self.client.get("/api/v1/users/u1/organizations/")
 
         self.assertTrue(status.is_success(response.status_code))
         payload = response.json()
@@ -335,20 +319,16 @@ class QfcTestCase(APITestCase):
 
         organization = payload[0]
 
-        self.assertEqual(organization["username"], self.organization1.username)
+        self.assertEqual(organization["username"], self.o1.username)
         self.assertEqual(organization["type"], User.Type.ORGANIZATION)
         self.assertEqual(organization["membership_role"], "admin")
         self.assertEqual(organization["membership_role_origin"], "organization_owner")
         self.assertEqual(organization["membership_is_public"], True)
 
     def test_duplicate_user_emails(self):
-        Person.objects.create_user(
-            username="u1", password="abc123", email="same@example.com"
-        )
-
         with self.assertRaises(IntegrityError):
             Person.objects.create_user(
-                username="u2", password="abc123", email="same@example.com"
+                username="u2", password="abc123", email=self.u1.email
             )
 
 

@@ -19,14 +19,13 @@ from qfieldcloud.core.models import (
     Delta,
     FaultyDeltaFile,
     Job,
-    Organization,
     OrganizationMember,
     Person,
     ProjectCollaborator,
 )
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 from qfieldcloud.core.tests.utils import (
     get_filename,
-    setup_subscription_plans,
     testdata_path,
 )
 from qfieldcloud.project.enums import ProjectCollaboratorRole
@@ -36,7 +35,7 @@ from qfieldcloud.subscription.models import Subscription
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(APITransactionTestCase):
+class QfcTestCase(QfcContentFixtureMixin, APITransactionTestCase):
     layer_id_map = {
         "polygons_f18b6046_8e46_4206_a698_641c58e5ac73": "polygons",
         "points_xy_897d5ed7_b810_4624_abe3_9f7c0a93d6a1": "points_xy",
@@ -45,31 +44,19 @@ class QfcTestCase(APITransactionTestCase):
     }
 
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        # Create a user
-        self.user1 = Person.objects.create_user(username="user1", password="abc123")
-        self.user1.save()
         self.user2 = Person.objects.create_user(username="user2", password="abc123")
         self.user2.save()
         self.user3 = Person.objects.create_user(username="user3", password="abc123")
         self.user3.save()
 
-        self.token1 = AuthToken.objects.get_or_create(user=self.user1)[0]
+        self.token1 = AuthToken.objects.get_or_create(user=self.u1)[0]
         self.token2 = AuthToken.objects.get_or_create(user=self.user2)[0]
         self.token3 = AuthToken.objects.get_or_create(user=self.user3)[0]
 
-        self.org1 = Organization.objects.create(
-            username="org1", organization_owner=self.user1
-        )
-
-        # Create a project
-        self.project1 = Project.objects.create(
-            name="project1",
-            is_public=False,
-            owner=self.org1,
-        )
-        self.project1.save()
+        self.p1.owner = self.o1
+        self.p1.save(update_fields=["owner"])
 
         self.project2 = Project.objects.create(
             name="project2",
@@ -81,25 +68,25 @@ class QfcTestCase(APITransactionTestCase):
         self.project3 = Project.objects.create(
             name="project3",
             is_public=False,
-            owner=self.org1,
+            owner=self.o1,
         )
         self.project3.save()
 
         OrganizationMember.objects.create(
-            organization=self.org1,
+            organization=self.o1,
             member=self.user2,
         )
         ProjectCollaborator.objects.create(
-            project=self.project1,
+            project=self.p1,
             collaborator=self.user2,
             role=ProjectCollaboratorRole.REPORTER,
         )
         OrganizationMember.objects.create(
-            organization=self.org1,
+            organization=self.o1,
             member=self.user3,
         )
         ProjectCollaborator.objects.create(
-            project=self.project1,
+            project=self.p1,
             collaborator=self.user3,
             role=ProjectCollaboratorRole.ADMIN,
         )
@@ -199,14 +186,14 @@ class QfcTestCase(APITransactionTestCase):
     def test_push_delta_rejects_json_array_body_with_400(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
         response = self.client.post(
-            f"/api/v1/deltas/{self.project1.id}/",
+            f"/api/v1/deltas/{self.p1.id}/",
             ["file"],
             format="json",
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(response.json()["code"], "api_error")
-        self.assertFalse(Delta.objects.filter(project=self.project1).exists())
+        self.assertFalse(Delta.objects.filter(project=self.p1).exists())
 
     def test_push_apply_delta_file_add_feature_default_value(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
@@ -221,7 +208,7 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "c8c421cd-e39c-40a0-97d8-a319c245ba14",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ]
             ],
         )
@@ -235,7 +222,7 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_push_apply_delta_file(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -245,7 +232,7 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "c8c421cd-e39c-40a0-97d8-a319c245ba14",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ]
             ],
         )
@@ -256,7 +243,7 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_push_apply_delta_file_empty_source_layer_id(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -266,7 +253,7 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "9311eb96-bff8-4d5b-ab36-c314a007cfcd",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ]
             ],
         )
@@ -277,7 +264,7 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_push_apply_delta_file_with_null_char(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -287,7 +274,7 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "9311eb96-bff8-4d5b-ab36-c314a007cfcd",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ]
             ],
         )
@@ -298,7 +285,7 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_push_apply_delta_file_with_error(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -308,14 +295,14 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "65b605b4-9832-4de0-9055-92e1dd94ebec",
                     "STATUS_NOT_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ]
             ],
         )
 
     def test_push_apply_delta_file_invalid_json_schema(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.assertEqual(FaultyDeltaFile.objects.count(), 0)
         delta_file = testdata_path("delta/deltas/not_schema_valid.json")
@@ -352,12 +339,12 @@ class QfcTestCase(APITransactionTestCase):
         self.assertIn("'deltas' is a required property", tb)
         self.assertIn("Failed validating 'required' in schema:", tb)
 
-        f = self.get_delta_file_with_project_id(self.project1, delta_file)
+        f = self.get_delta_file_with_project_id(self.p1, delta_file)
         self.assertEqual(faulty_deltafile.deltafile.read().decode(), f.read())
 
     def test_push_apply_delta_file_not_json(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         delta_file = testdata_path("file.txt")
 
@@ -371,7 +358,7 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_push_invalid_delta_file_stores_a_faulty_deltafile(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.assertEqual(FaultyDeltaFile.objects.count(), 0)
 
@@ -401,7 +388,7 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_push_apply_delta_file_conflicts_overwrite_true(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -411,14 +398,14 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "8d185b67-f05e-40c6-9c9a-6ceca8100c39",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ]
             ],
         )
 
     def test_push_apply_delta_file_twice(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -428,7 +415,7 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "9311eb96-bff8-4d5b-ab36-c314a007cfcd",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ]
             ],
         )
@@ -445,7 +432,7 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "9311eb96-bff8-4d5b-ab36-c314a007cfcd",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ]
             ],
         )
@@ -456,14 +443,10 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_push_list_deltas(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
-        self.assertTrue(
-            self.upload_deltas(self.project1, "singlelayer_singledelta3.json")
-        )
-        self.assertTrue(
-            self.upload_deltas(self.project1, "singlelayer_singledelta4.json")
-        )
+        self.assertTrue(self.upload_deltas(self.p1, "singlelayer_singledelta3.json"))
+        self.assertTrue(self.upload_deltas(self.p1, "singlelayer_singledelta4.json"))
 
         self.upload_and_check_deltas(
             project=project,
@@ -473,19 +456,19 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "802ae2ef-f360-440e-a816-8990d6a06667",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "e4546ec2-6e01-43a1-ab30-a52db9469afd",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
 
     def test_push_list_multidelta(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -495,31 +478,27 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "736bf2c2-646a-41a2-8c55-28c26aecd68d",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "8adac0df-e1d3-473e-b150-f8c4a91b4781",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "c6c88e78-172c-4f77-b2fd-2ff41f5aa854",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
 
     def test_list_all_deltas_and_list_deltas_by_deltafile(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
-        self.assertTrue(
-            self.upload_deltas(self.project1, "singlelayer_singledelta5.json")
-        )
-        self.assertTrue(
-            self.upload_deltas(self.project1, "singlelayer_singledelta6.json")
-        )
+        self.assertTrue(self.upload_deltas(self.p1, "singlelayer_singledelta5.json"))
+        self.assertTrue(self.upload_deltas(self.p1, "singlelayer_singledelta6.json"))
 
         # check all the deltas
         self.upload_and_check_deltas(
@@ -530,12 +509,12 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "ad98634e-509f-4dff-9000-de79b09c5359",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "df6a19eb-7d61-4c64-9e3b-29bce0a8dfab",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
@@ -549,7 +528,7 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "ad98634e-509f-4dff-9000-de79b09c5359",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
             deltafile_id="3aab7e58-ea27-4b7c-9bca-c772b6d94820",
@@ -557,7 +536,7 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_push_apply_delta_file_conflicts_overwrite_false(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         # Set the overwrite_conflicts flag to False
         project.overwrite_conflicts = False
@@ -571,14 +550,14 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "bd507a3d-aa7b-42c4-bdb7-23ff34f65d5c",
                     "STATUS_CONFLICT",
-                    self.user1.username,
+                    self.u1.username,
                 ]
             ],
         )
 
     def test_list_deltas_unexisting_project(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        self.upload_project_files(self.project1)
+        self.upload_project_files(self.p1)
 
         response = self.client.get(
             "/api/v1/deltas/7199612e-7641-48fc-8c11-c25176a9761b/"
@@ -590,7 +569,7 @@ class QfcTestCase(APITransactionTestCase):
     def test_push_delta_allowed_for_insufficient_subscription(self):
         """Test that deltas can always be pushed, even if project has unsoppurted online layer or owner (token3) is inactive or over qouta ."""
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token3.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         with mock.patch.object(
             Project, "has_online_vector_data", new_callable=mock.PropertyMock
@@ -620,7 +599,7 @@ class QfcTestCase(APITransactionTestCase):
     def test_push_delta_not_allowed(self):
         # Check collaborator with Role REPORTER cannot push a delta of a modified feature (PATCH)
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token2.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -642,7 +621,7 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_delta_with_xy_for_xyz_layer(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -652,19 +631,19 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "736bf2c2-646a-41a2-8c55-28c26aecd68d",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "8adac0df-e1d3-473e-b150-f8c4a91b4781",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
 
     def test_delta_with_xyz_for_xyz_layer(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -674,19 +653,19 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "736bf2c2-646a-41a2-8c55-28c26aecd68d",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "8adac0df-e1d3-473e-b150-f8c4a91b4781",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
 
     def test_delta_with_xyz_nan_for_xyz_layer(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -696,12 +675,12 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "736bf2c2-646a-41a2-8c55-28c26aecd68d",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "8adac0df-e1d3-473e-b150-f8c4a91b4781",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
@@ -709,7 +688,7 @@ class QfcTestCase(APITransactionTestCase):
     @skip("Enable when pyogrio supports Measured (M) geometry types")
     def test_delta_with_xy_for_xyzm_layer(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -719,12 +698,12 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "736bf2c2-646a-41a2-8c55-28c26aecd68d",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "8adac0df-e1d3-473e-b150-f8c4a91b4781",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
@@ -732,7 +711,7 @@ class QfcTestCase(APITransactionTestCase):
     @skip("Enable when pyogrio supports Measured (M) geometry types")
     def test_delta_with_xyz_for_xyzm_layer(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -742,12 +721,12 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "736bf2c2-646a-41a2-8c55-28c26aecd68d",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "8adac0df-e1d3-473e-b150-f8c4a91b4781",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
@@ -755,7 +734,7 @@ class QfcTestCase(APITransactionTestCase):
     @skip("Enable when pyogrio supports Measured (M) geometry types")
     def test_delta_with_xyz_nan_for_xyzm_layer(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -765,12 +744,12 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "736bf2c2-646a-41a2-8c55-28c26aecd68d",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "8adac0df-e1d3-473e-b150-f8c4a91b4781",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
@@ -778,7 +757,7 @@ class QfcTestCase(APITransactionTestCase):
     @skip("Enable when pyogrio supports Measured (M) geometry types")
     def test_delta_with_xyzm_for_xyzm_layer(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -788,12 +767,12 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "736bf2c2-646a-41a2-8c55-28c26aecd68d",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "8adac0df-e1d3-473e-b150-f8c4a91b4781",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
@@ -801,7 +780,7 @@ class QfcTestCase(APITransactionTestCase):
     @skip("Enable when pyogrio supports Measured (M) geometry types")
     def test_delta_with_xyzm_nan_for_xyzm_layer(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -811,12 +790,12 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "736bf2c2-646a-41a2-8c55-28c26aecd68d",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "8adac0df-e1d3-473e-b150-f8c4a91b4781",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
@@ -824,7 +803,7 @@ class QfcTestCase(APITransactionTestCase):
     @skip("Enable when Shapely supports M dimension in WKT output")
     def test_delta_with_xyzm_nannan_for_xyzm_layer(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -834,19 +813,19 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "736bf2c2-646a-41a2-8c55-28c26aecd68d",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "8adac0df-e1d3-473e-b150-f8c4a91b4781",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
 
     def test_non_spatial_delta(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         # Push a deltafile
         self.upload_and_check_deltas(
@@ -857,17 +836,17 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "1270b97d-6a28-49cc-83f3-b827ec574fee",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "6c127828-b072-4939-a955-2018175748ac",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "f326c3c1-138f-4261-9151-4946237ce714",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
@@ -879,7 +858,7 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_non_spatial_geom_empty_str_delta(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         # Push a deltafile
         self.upload_and_check_deltas(
@@ -890,7 +869,7 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "1270b97d-6a28-49cc-83f3-b827ec574fee",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
@@ -908,7 +887,7 @@ class QfcTestCase(APITransactionTestCase):
         left with a deltafile that can never be uploaded.
         """
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         response = self.client.post(
             f"/api/v1/deltas/{project.id}/",
@@ -950,7 +929,7 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_special_data_types(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
         project.overwrite_conflicts = False
         project.save()
 
@@ -963,19 +942,19 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "1270b97d-6a28-49cc-83f3-b827ec574fee",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "6c127828-b072-4939-a955-2018175748ac",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
 
     def test_delta_pushed_after_job_triggered(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         # Push a deltafile
         deltafile1_name = "singlelayer_singledelta.json"
@@ -995,7 +974,7 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "9311eb96-bff8-4d5b-ab36-c314a007cfcd",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ]
             ],
             token=self.token1.key,
@@ -1008,7 +987,7 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "c8c421cd-e39c-40a0-97d8-a319c245ba14",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ]
             ],
             token=self.token1.key,
@@ -1016,7 +995,7 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_delta_pushed_after_job_triggered_two_projects(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project1 = self.upload_project_files(self.project1)
+        project1 = self.upload_project_files(self.p1)
 
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token2.key)
         project2 = self.upload_project_files(self.project2)
@@ -1042,7 +1021,7 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "9311eb96-bff8-4d5b-ab36-c314a007cfcd",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ]
             ],
             token=self.token1.key,
@@ -1063,7 +1042,7 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_change_and_delete_pushed_only_features(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         # 1) client 1 creates a feature
         self.upload_and_check_deltas(
@@ -1074,7 +1053,7 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "9311eb96-bff8-4d5b-ab36-c314a007cfcd",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ]
             ],
         )
@@ -1201,7 +1180,7 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_push_list_multilayer_multidelta(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -1211,12 +1190,12 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "5cab83db-e2be-4e1b-8239-b30942bb4810",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "e3ac977e-1cb2-4daf-9acb-f6e28ba016f4",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
@@ -1234,7 +1213,7 @@ class QfcTestCase(APITransactionTestCase):
         See https://github.com/opengisch/QFieldCloud/issues/570#issuecomment-3183791135
         """
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = self.upload_project_files(self.project1)
+        project = self.upload_project_files(self.p1)
 
         self.upload_and_check_deltas(
             project=project,
@@ -1244,12 +1223,12 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "9311eb96-bff8-4d5b-ab36-c314a007cfc1",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "9311eb96-bff8-4d5b-ab36-c314a007cfc2",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
@@ -1261,12 +1240,12 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "9311eb96-bff8-4d5b-ab36-c314a007cfc3",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "9311eb96-bff8-4d5b-ab36-c314a007cfc4",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )
@@ -1278,12 +1257,12 @@ class QfcTestCase(APITransactionTestCase):
                 [
                     "9311eb96-bff8-4d5b-ab36-c314a007cfc5",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
                 [
                     "9311eb96-bff8-4d5b-ab36-c314a007cfc6",
                     "STATUS_APPLIED",
-                    self.user1.username,
+                    self.u1.username,
                 ],
             ],
         )

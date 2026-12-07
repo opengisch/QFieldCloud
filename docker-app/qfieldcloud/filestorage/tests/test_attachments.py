@@ -10,11 +10,12 @@ from rest_framework.test import APITransactionTestCase
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.models import (
     PackageJob,
-    Person,
 )
-from qfieldcloud.core.tests.mixins import QfcFilesTestCaseMixin
+from qfieldcloud.core.tests.mixins import (
+    QfcContentFixtureMixin,
+    QfcFilesTestCaseMixin,
+)
 from qfieldcloud.core.tests.utils import (
-    setup_subscription_plans,
     testdata_path,
     wait_for_project_ok_status,
 )
@@ -25,19 +26,16 @@ from qfieldcloud.project.models import Project
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
+class QfcTestCase(
+    QfcContentFixtureMixin, QfcFilesTestCaseMixin, APITransactionTestCase
+):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        # Create a user
-        self.u1 = Person.objects.create_user(username="u1", password="abc123")
         self.t1 = AuthToken.objects.get_or_create(user=self.u1)[0]
-        self.p1 = Project.objects.create(
-            owner=self.u1,
-            name="p1",
-            file_storage="default",
-            attachments_file_storage="webdav",
-        )
+
+        self.p1.attachments_file_storage = "webdav"
+        self.p1.save(update_fields=["attachments_file_storage"])
 
     def assertFileOnStorage(self, file: File, file_storage_name: str) -> None:  # noqa: N802
         """Checks if a file and all its versions exist on the specified storage.

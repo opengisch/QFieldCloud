@@ -8,8 +8,9 @@ from rest_framework import status
 from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.authentication.models import AuthToken
-from qfieldcloud.core.models import Organization, Person, User
-from qfieldcloud.core.tests.utils import get_random_file, setup_subscription_plans
+from qfieldcloud.core.models import Organization, User
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
+from qfieldcloud.core.tests.utils import get_random_file
 from qfieldcloud.project.models import Project
 from qfieldcloud.subscription.exceptions import NotPremiumPlanException
 from qfieldcloud.subscription.models import Package, PackageType, Plan
@@ -17,15 +18,14 @@ from qfieldcloud.subscription.models import Package, PackageType, Plan
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(APITransactionTestCase):
+class QfcTestCase(QfcContentFixtureMixin, APITransactionTestCase):
     def _login(self, user):
         token = AuthToken.objects.get_or_create(user=user)[0]
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {token}")
 
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        self.u1 = Person.objects.create(username="u1")
         self.a1 = self.u1.useraccount
 
         # NOTE since we do not login via the API, the django_currentuser module is unable to set
@@ -590,19 +590,18 @@ class QfcTestCase(APITransactionTestCase):
             storage_free_mb=1,
         )
 
-        p1 = Project.objects.create(name="p1", owner=self.u1)
         token = AuthToken.objects.get_or_create(user=self.u1)[0]
         self.client.credentials(HTTP_AUTHORIZATION="Token " + token.key)
 
         response = self.client.post(
-            f"/api/v1/files/{p1.id}/file.name/",
+            f"/api/v1/files/{self.p1.id}/file.name/",
             {"file": get_random_file(mb=0.3)},
             format="multipart",
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
-        p1.save(recompute_storage=True)
+        self.p1.save(recompute_storage=True)
 
         self.assertStorage(
             active_storage_total_mb=1,
@@ -619,14 +618,14 @@ class QfcTestCase(APITransactionTestCase):
         )
 
         response = self.client.post(
-            f"/api/v1/files/{p1.id}/file.name/",
+            f"/api/v1/files/{self.p1.id}/file.name/",
             {"file": get_random_file(mb=0.1)},
             format="multipart",
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
-        p1.save(recompute_storage=True)
+        self.p1.save(recompute_storage=True)
 
         self.assertStorage(
             active_storage_total_mb=1,
@@ -642,15 +641,15 @@ class QfcTestCase(APITransactionTestCase):
             storage_free_mb=0.6,
         )
 
-        version = p1.project_files[0].versions.all().reverse()[0]
+        version = self.p1.project_files[0].versions.all().reverse()[0]
 
         response = self.client.delete(
-            f"/api/v1/files/{p1.id}/file.name/?version={str(version.id)}",
+            f"/api/v1/files/{self.p1.id}/file.name/?version={str(version.id)}",
         )
 
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
 
-        p1.save(recompute_storage=True)
+        self.p1.save(recompute_storage=True)
 
         self.assertStorage(
             active_storage_total_mb=1,
@@ -666,11 +665,11 @@ class QfcTestCase(APITransactionTestCase):
             storage_free_mb=0.9,
         )
 
-        response = self.client.delete(f"/api/v1/files/{p1.id}/file.name/")
+        response = self.client.delete(f"/api/v1/files/{self.p1.id}/file.name/")
 
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
 
-        p1.save(recompute_storage=True)
+        self.p1.save(recompute_storage=True)
 
         self.assertStorage(
             active_storage_total_mb=1,
@@ -687,11 +686,10 @@ class QfcTestCase(APITransactionTestCase):
         )
 
     def test_api_enforces_storage_limit(self):
-        p1 = Project.objects.create(name="p1", owner=self.u1)
 
         self._login(self.u1)
 
-        apipath = f"/api/v1/files/{p1.id}/file.data/"
+        apipath = f"/api/v1/files/{self.p1.id}/file.data/"
 
         # One file of 750kb is under quota of 1mb
         response = self.client.post(
@@ -726,9 +724,7 @@ class QfcTestCase(APITransactionTestCase):
         )
 
         # both organizations are owned by the same user, as users can only transfer projects to accounts they can create projects in
-        o20mb = Organization.objects.create(
-            username="o20mb", organization_owner=self.u1
-        )
+        o20mb = self.o1
         o20mb_subscription = o20mb.useraccount.current_subscription
         o20mb_subscription.regular_plan = plan_20mb
         o20mb_subscription.save()
@@ -740,7 +736,8 @@ class QfcTestCase(APITransactionTestCase):
         o10mb_subscription.regular_plan = plan_10mb
         o10mb_subscription.save()
 
-        p1 = Project.objects.create(name="p1", owner=o20mb)
+        self.p1.owner = o20mb
+        self.p1.save(update_fields=["owner"])
 
         self._login(self.u1)
 
@@ -774,7 +771,7 @@ class QfcTestCase(APITransactionTestCase):
         )
 
         # o20mb uploads a 15mb file
-        apipath = f"/api/v1/files/{p1.id}/file.data/"
+        apipath = f"/api/v1/files/{self.p1.id}/file.data/"
         response = self.client.post(
             apipath, {"file": get_random_file(mb=15)}, format="multipart"
         )
@@ -798,7 +795,7 @@ class QfcTestCase(APITransactionTestCase):
         )
 
         # Transfers to o10mb, but too much for its quota, so we refuse transfer
-        apipath = f"/api/v1/projects/{p1.id}/"
+        apipath = f"/api/v1/projects/{self.p1.id}/"
         response = self.client.patch(apipath, {"owner": "o10mb"})
         self.assertEqual(response.status_code, 402)
         self.assertFalse(Project.objects.filter(owner=o10mb).exists())
