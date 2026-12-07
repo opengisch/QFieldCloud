@@ -32,6 +32,7 @@ from django.contrib.sites.admin import SiteAdmin as SiteAdminBase
 from django.contrib.sites.models import Site
 from django.core.exceptions import (
     ImproperlyConfigured,
+    PermissionDenied,
     ValidationError,
 )
 from django.core.paginator import Paginator
@@ -52,6 +53,7 @@ from django.utils.http import urlencode
 from django.utils.safestring import SafeText
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
 from django_cron.admin import CronJobLogAdmin as CronJobLogAdminBase
 from django_cron.models import CronJobLock, CronJobLog
 from invitations.admin import InvitationAdmin as InvitationAdminBase
@@ -69,6 +71,13 @@ from unfold.widgets import (
     UnfoldAdminSelectWidget,
 )
 
+from qfieldcloud.core.admin_dashboards.active_users import ActiveUsersCard
+from qfieldcloud.core.admin_dashboards.base import (
+    DashboardEntry,
+    card_registry,
+    get_dashboard_context,
+)
+from qfieldcloud.core.admin_dashboards.utils import get_period
 from qfieldcloud.core.models import (
     ApplyJob,
     ApplyJobDelta,
@@ -108,6 +117,10 @@ class QfcAdminSite(UnfoldAdminSite):
     site_title = _("QFieldCloud Admin")
     index_title = _("QFieldCloud Admin")
 
+    dashboard: list[DashboardEntry] = [
+        DashboardEntry(ActiveUsersCard),
+    ]
+
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
 
@@ -116,6 +129,20 @@ class QfcAdminSite(UnfoldAdminSite):
 
         for _model, model_admin in self._registry.items():
             model_admin.admin_site = self
+
+    def index(
+        self, request: HttpRequest, extra_context: dict[str, Any] | None = None
+    ) -> TemplateResponse:
+        """Shows the admin index, with the `dashboard` cards of the site and a period picker."""
+        if extra_context is None:
+            extra_context = {}
+
+        refresh = request.user.is_superuser  # type: ignore[union-attr]
+        extra_context.update(
+            get_dashboard_context(request, self.dashboard, refresh=refresh)
+        )
+
+        return super().index(request, extra_context)
 
     def login(
         self, request: HttpRequest, extra_context: dict[str, Any] | None = None
@@ -183,8 +210,27 @@ class QfcAdminSite(UnfoldAdminSite):
                 self.admin_view(self.global_search_view),
                 name="global_search",
             ),
+            path(
+                "dashboards/refresh/",
+                self.admin_view(self.refresh_dashboards_view),
+                name="refresh_dashboards",
+            ),
         ]
         return custom_urls + urls
+
+    @method_decorator(require_POST)
+    def refresh_dashboards_view(self, request: HttpRequest) -> HttpResponse:
+        """Clears the cached dashboard stats, so the admin index recomputes them, and returns to the period the user was looking at."""
+        if not request.user.is_superuser:  # type: ignore[union-attr]
+            raise PermissionDenied
+
+        card_registry.clear_cache()
+        messages.success(request, _("Dashboards have been refreshed."))
+
+        index_url = reverse("admin:index", current_app=self.name)
+        period = get_period(request.POST)
+
+        return HttpResponseRedirect(f"{index_url}?period={period}")
 
     def global_search_view(self, request: HttpRequest) -> HttpResponse:
         """Custom multi-model search view with exact username/email matching.
@@ -364,6 +410,43 @@ class ModelAdminNoPkOrderChangeListMixin:
         return NoPkOrderChangeList
 
 
+class DashboardChangeList(NoPkOrderChangeList):
+    def get_filters_params(
+        self, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Return the filters params, but remove the dashboard-specific params."""
+        lookup_params = super().get_filters_params(params)
+        lookup_params.pop("period", None)
+
+        return lookup_params
+
+
+class ModelAdminDashboardMixin:
+    """Shows the `dashboard` cards and a period picker above the changelist.
+
+    Attributes:
+        dashboard: the cards above the list, if empty no dashboard is shown
+    """
+
+    dashboard: list[DashboardEntry] = []
+    list_before_template = "admin/dashboards/changelist.html"
+
+    def get_changelist(self, request, **kwargs):
+        if self.dashboard:
+            return DashboardChangeList
+
+        return super().get_changelist(request, **kwargs)  # type: ignore[misc]
+
+    def changelist_view(self, request, extra_context=None):
+        if self.dashboard:
+            if extra_context is None:
+                extra_context = {}
+
+            extra_context.update(get_dashboard_context(request, self.dashboard))
+
+        return super().changelist_view(request, extra_context)  # type: ignore[misc]
+
+
 class ModelAdminEstimateCountMixin:
     # Avoid repetitive counting large list views.
     # Instead use pg metadata estimate.
@@ -487,6 +570,7 @@ class ModelAdminSearchableForeignKeySelectMixin:
 
 class QFieldCloudModelAdmin(  # type: ignore
     ModelAdminSearchableForeignKeySelectMixin,
+    ModelAdminDashboardMixin,
     ModelAdminNoPkOrderChangeListMixin,
     ModelAdminEstimateCountMixin,
     ModelAdminSearchParserMixin,

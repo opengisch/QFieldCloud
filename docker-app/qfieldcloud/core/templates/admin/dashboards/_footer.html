@@ -1,0 +1,6 @@
+{% load i18n %}
+
+{# the time since last data update, e.g. "Updated 5 minutes ago" #}
+<footer class="qfc-card-meta" title="{{ since|date:'DATETIME_FORMAT' }}">
+    {% blocktrans with since=since|timesince %}Updated {{ since }} ago{% endblocktrans %}
+</footer>
