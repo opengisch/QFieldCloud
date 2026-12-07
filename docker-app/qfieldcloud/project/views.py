@@ -4,15 +4,17 @@ from uuid import UUID
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.db.models import Subquery
 from django.http import Http404, StreamingHttpResponse
 from django_filters import rest_framework as filters
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
+    OpenApiResponse,
     extend_schema,
     extend_schema_view,
 )
 from rest_framework import filters as drf_filters
-from rest_framework import generics, permissions, status, viewsets
+from rest_framework import generics, permissions, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError as DrfValidationError
 from rest_framework.parsers import MultiPartParser
@@ -29,9 +31,11 @@ from qfieldcloud.project.filters import ProjectFilterSet
 from qfieldcloud.project.models import (
     Project,
     ProjectSeed,
+    Tag,
     get_slim_project_or_raise,
 )
 from qfieldcloud.project.serializers import (
+    AvailableTagsRequestSerializer,
     ProjectCreateJSONRequestSerializer,
     ProjectCreateRequestSerializer,
     ProjectDetailSerializer,
@@ -97,6 +101,8 @@ class ProjectViewSetPermissions(permissions.BasePermission):
             return permissions_utils.can_delete_project(user, project)
         elif view.action in ["update", "partial_update"]:
             return permissions_utils.can_update_project(user, project)
+        elif view.action == "available_tags":
+            return permissions_utils.can_update_project(user, project)
         elif view.action == "upload_thumbnail":
             return permissions_utils.can_create_files(user, project)
 
@@ -158,6 +164,19 @@ class ProjectViewSetPermissions(permissions.BasePermission):
         responses={
             (200, "application/octet-stream"): OpenApiTypes.BINARY,
             404: None,
+        },
+    ),
+    available_tags=extend_schema(
+        description=(
+            "List the tag names the project can use: the system tags and the tags of "
+            "the project owner. Filter them with `q`, ignoring case."
+        ),
+        parameters=[AvailableTagsRequestSerializer],
+        responses={
+            200: OpenApiResponse(
+                response=serializers.ListSerializer(child=serializers.CharField()),
+                description="Tag names in alphabetical order, ignoring case.",
+            ),
         },
     ),
 )
@@ -328,6 +347,27 @@ class ProjectViewSet(viewsets.ModelViewSet):
 
         return super().destroy(request, projectid)
 
+    # Number of tag names `available_tags` returns at most, enough for an autocomplete.
+    AVAILABLE_TAGS_LIMIT = 20
+
+    @action(detail=True, methods=["get"], url_path="tags/available")
+    def available_tags(self, request: Request, projectid: UUID) -> Response:
+        request_serializer = AvailableTagsRequestSerializer(data=request.query_params)
+        request_serializer.is_valid(raise_exception=True)
+        query = request_serializer.validated_data["q"]
+
+        owner_id = Subquery(Project.objects.filter(pk=projectid).values("owner_id"))
+        tags = Tag.objects.available_for(owner_id)
+
+        if query:
+            tags = tags.filter(name__icontains=query)
+
+        tag_names = list(
+            tags.values_list("name", flat=True)[: self.AVAILABLE_TAGS_LIMIT]
+        )
+
+        return Response(tag_names)
+
     @action(detail=True, methods=["get"], serializer_class=ProjectSeedSerializer)
     def seed(self, _request: Request, projectid: UUID) -> Response:
         project = self.get_object()
@@ -402,5 +442,6 @@ class PublicProjectsListView(generics.ListAPIView):
         return (
             Project.objects.for_user(self.request.user)
             .filter(is_public=True)
+            .prefetch_related("tags")
             .order_by("-is_featured", "owner__username", "name")
         )
