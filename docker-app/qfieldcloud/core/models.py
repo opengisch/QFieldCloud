@@ -200,7 +200,12 @@ class PersonQueryset(models.QuerySet):
 
         raise RuntimeError(f"Unsupported entity : {entity}")
 
-    def active(self, period_since: datetime, period_until: datetime) -> PersonQueryset:
+    def active(
+        self,
+        period_since: datetime,
+        period_until: datetime,
+        projects: models.QuerySet[Project] | None = None,
+    ) -> PersonQueryset:
         """Returns the active users in the given time interval.
 
         Active users are users triggering a job or pushing a delta.
@@ -208,23 +213,23 @@ class PersonQueryset(models.QuerySet):
         Args:
             period_since: inclusive beginning of the interval
             period_until: inclusive end of the interval
+            projects: if provided, count the activity only on these projects
         """
-        users_with_delta = (
-            Delta.objects.filter(
-                created_at__gte=period_since,
-                created_at__lte=period_until,
-            )
-            .values_list("created_by_id", flat=True)
-            .distinct()
+        deltas_qs = Delta.objects.filter(
+            created_at__gte=period_since,
+            created_at__lte=period_until,
         )
-        users_with_jobs = (
-            Job.objects.filter(
-                created_at__gte=period_since,
-                created_at__lte=period_until,
-            )
-            .values_list("created_by_id", flat=True)
-            .distinct()
+        jobs_qs = Job.objects.filter(
+            created_at__gte=period_since,
+            created_at__lte=period_until,
         )
+
+        if projects is not None:
+            deltas_qs = deltas_qs.filter(project__in=projects)
+            jobs_qs = jobs_qs.filter(project__in=projects)
+
+        users_with_delta = deltas_qs.values_list("created_by_id", flat=True).distinct()
+        users_with_jobs = jobs_qs.values_list("created_by_id", flat=True).distinct()
 
         return self.filter(
             Q(id__in=users_with_delta) | Q(id__in=users_with_jobs),
@@ -265,8 +270,13 @@ class PersonManager(UserManager):
     def for_entity(self, entity):
         return self.get_queryset().for_entity(entity)
 
-    def active(self, period_since: datetime, period_until: datetime):
-        return self.get_queryset().active(period_since, period_until)
+    def active(
+        self,
+        period_since: datetime,
+        period_until: datetime,
+        projects: models.QuerySet[Project] | None = None,
+    ):
+        return self.get_queryset().active(period_since, period_until, projects)
 
 
 class User(AbstractUser):
@@ -741,31 +751,16 @@ class Organization(User):
         assert period_since
         assert period_until
 
-        users_with_delta = (
-            Delta.objects.filter(
-                project__in=self.projects.all(),  # type: ignore
-                created_at__gte=period_since,
-                created_at__lte=period_until,
-            )
-            .values_list("created_by_id", flat=True)
-            .distinct()
-        )
-        users_with_jobs = (
-            Job.objects.filter(
-                project__in=self.projects.all(),  # type: ignore
-                created_at__gte=period_since,
-                created_at__lte=period_until,
-            )
-            .values_list("created_by_id", flat=True)
-            .distinct()
+        active_users_qs = Person.objects.active(
+            period_since,
+            period_until,
+            projects=self.projects.all(),
         )
 
         return Person.objects.filter(
             is_staff=False,
         ).filter(
-            Q(id__in=users_with_delta)
-            | Q(id__in=users_with_jobs)
-            | Q(id=self.organization_owner_id)
+            Q(id__in=active_users_qs.values("id")) | Q(id=self.organization_owner_id)
         )
 
     def save(self, *args, **kwargs):
