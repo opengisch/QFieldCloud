@@ -71,13 +71,17 @@ from unfold.widgets import (
     UnfoldAdminSelectWidget,
 )
 
-from qfieldcloud.core.admin_dashboards.active_users import ActiveUsersCard
 from qfieldcloud.core.admin_dashboards.base import (
     DashboardEntry,
     card_registry,
     get_dashboard_context,
 )
-from qfieldcloud.core.admin_dashboards.utils import get_period
+from qfieldcloud.core.admin_dashboards.cards import (
+    ActiveUsersCard,
+    NewJobsCard,
+    NewProjectsCard,
+)
+from qfieldcloud.core.admin_dashboards.periods_utils import get_period
 from qfieldcloud.core.models import (
     ApplyJob,
     ApplyJobDelta,
@@ -119,6 +123,8 @@ class QfcAdminSite(UnfoldAdminSite):
 
     dashboard: list[DashboardEntry] = [
         DashboardEntry(ActiveUsersCard),
+        DashboardEntry(NewProjectsCard, columns=2),
+        DashboardEntry(NewJobsCard, columns=2),
     ]
 
     def __init__(self, *args, **kwargs) -> None:

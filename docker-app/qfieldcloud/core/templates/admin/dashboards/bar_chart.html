@@ -1,0 +1,19 @@
+{% load humanize unfold %}
+
+{% capture as hint_icon silent %}
+    <span class="material-symbols-outlined qfc-card-hint" title="{{ hint }}" role="img" aria-label="{{ hint }}">info</span>
+{% endcapture %}
+{% capture as footer silent %}
+    {% include "admin/dashboards/_footer.html" with since=stats.computed_at %}
+{% endcapture %}
+
+{% component "unfold/components/card.html" with title=title size="md" action=hint_icon footer=footer %}
+    <div class="flex flex-col gap-2 text-xs">
+        <p class="qfc-card-value">{{ total|intcomma }}</p>
+
+        {# Unfold renders every `canvas.chart` with Chart.js, see `unfold/js/app.js` #}
+        <div class="qfc-card-chart">
+            <canvas class="chart" data-type="bar" data-value="{{ chart_data }}" data-options="{{ chart_options }}"></canvas>
+        </div>
+    </div>
+{% endcomponent %}

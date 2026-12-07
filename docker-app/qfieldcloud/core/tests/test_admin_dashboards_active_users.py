@@ -6,12 +6,12 @@ from django.test import TestCase
 from django.utils import timezone
 
 from qfieldcloud.authentication.models import AuthToken
-from qfieldcloud.core.admin_dashboards.active_users import (
+from qfieldcloud.core.admin_dashboards.base import card_registry
+from qfieldcloud.core.admin_dashboards.cards import (
     ActiveUsersByClientTypeCard,
     ActiveUsersCard,
 )
-from qfieldcloud.core.admin_dashboards.base import card_registry
-from qfieldcloud.core.admin_dashboards.utils import get_period
+from qfieldcloud.core.admin_dashboards.periods_utils import get_period
 from qfieldcloud.core.models import (
     Delta,
     Job,
