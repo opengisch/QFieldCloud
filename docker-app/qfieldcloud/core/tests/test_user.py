@@ -172,7 +172,7 @@ class QfcTestCase(APITestCase):
         # Create enough extra users so that the total matching `?q=user`
         # exceeds the hard limit.
         for i in range(settings.USER_LIST_LIMIT + 10):
-            Person.objects.create_user(username=f"listlimituser{i}", password="abc123")
+            Person.objects.create_user(username=f"userlistlimit{i}", password="abc123")
 
         response = self.client.get("/api/v1/users/?q=user")
 
