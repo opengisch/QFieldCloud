@@ -15,7 +15,7 @@ beautifulsoup4==4.15.0
     # via django-bootstrap4
 boto3==1.44.16
     # via -r requirements.in
-boto3-stubs==1.44.18
+boto3-stubs==1.44.19
     # via -r requirements.in
 botocore==1.44.18
     # via
