@@ -171,19 +171,12 @@ class NewJobsCard(BarChartCard):
 
 
 class StorageStats(TypedDict):
-    """The stats of the storage card.
-
-    Attributes:
-        project_files_bytes: the sum of `Project.file_storage_bytes`
-        computed_at: when the stats were computed
-    """
-
     project_files_bytes: int
     computed_at: datetime
 
 
 class StorageCard(StatCard[StorageStats]):
-    """The size of every version of all project files."""
+    """Total size of all projects, no period filter."""
 
     code = "storage"
     title = _("Total project storage")
@@ -193,7 +186,6 @@ class StorageCard(StatCard[StorageStats]):
     uses_period = False
 
     def compute_stats(self, period: str | None = None) -> StorageStats:
-        """Sums the size of the project files, ignoring the cache."""
         project_files_bytes = Project.objects.aggregate(
             total=Sum("file_storage_bytes", default=0)
         )["total"]
