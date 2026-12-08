@@ -185,7 +185,7 @@ class StorageCard(StatCard[StorageStats]):
     )
     uses_period = False
 
-    def compute_stats(self, period: DashboardPeriod) -> StorageStats:
+    def compute_stats(self, _period: DashboardPeriod) -> StorageStats:
         project_files_bytes = Project.objects.aggregate(
             total=Sum("file_storage_bytes", default=0)
         )["total"]

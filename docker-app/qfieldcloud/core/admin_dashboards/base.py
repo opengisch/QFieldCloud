@@ -122,7 +122,7 @@ class AbstractCard(ABC, Generic[StatsT]):
         return f"admin:dashboard:{cls.code}:{period}:{settings.SENTRY_RELEASE}"
 
     @abstractmethod
-    def compute_stats(self, period: DashboardPeriod) -> StatsT:
+    def compute_stats(self, period: DashboardPeriod, /) -> StatsT:
         """Computes the stats of the card for a given `period` from the database, ignoring the cache."""
 
     def get_stats(self, period: DashboardPeriod) -> StatsT:
