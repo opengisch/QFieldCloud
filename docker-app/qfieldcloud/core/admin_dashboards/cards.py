@@ -46,6 +46,8 @@ class ActiveUsersStats(TypedDict):
 
 
 class ActiveSignInsCard(StatCard[ActiveUsersStats]):
+    """The active sign-ins for given period."""
+
     code = "user_signins"
     title = _("User sign-ins")
     hint = _("Unique new user sing-ins.")
@@ -100,10 +102,10 @@ class ActiveSignInsCard(StatCard[ActiveUsersStats]):
         }
 
 
-class ActiveUsersByClientTypeCard(
+class ActiveSignInsByClientTypeCard(
     ActiveSignInsCard, StatBreakdownCard[ActiveUsersStats]
 ):
-    """The users per token/session type card.."""
+    """The active sign-ins for given period."""
 
     hint = _(
         "Users who have used a QFieldCloud client. "

@@ -7,8 +7,8 @@ from django.utils import timezone
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.admin_dashboards.base import card_registry
 from qfieldcloud.core.admin_dashboards.cards import (
+    ActiveSignInsByClientTypeCard,
     ActiveSignInsCard,
-    ActiveUsersByClientTypeCard,
 )
 from qfieldcloud.core.admin_dashboards.periods_utils import get_period
 from qfieldcloud.core.models import Organization, Person
@@ -115,7 +115,7 @@ class QfcTestCase(TestCase):
             "Test the by client type card reads the same cached stats without querying"
         ):
             with self.assertNumQueries(0):
-                stats = ActiveUsersByClientTypeCard().get_stats("30d")
+                stats = ActiveSignInsByClientTypeCard().get_stats("30d")
 
             self.assertEqual(stats["total"], 1)
 
