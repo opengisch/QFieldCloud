@@ -4,7 +4,9 @@ from django.utils.translation import gettext as _
 from rest_framework.request import Request
 
 from qfieldcloud.authentication.models import AuthToken
-from qfieldcloud.core.middleware.current_request import cache_for_request
+from qfieldcloud.core.middleware.current_request import (
+    cache_for_request,
+)
 from qfieldcloud.core.models import (
     Delta,
     Job,
@@ -67,9 +69,7 @@ def _project_for_owner_qs(user: QfcUser, project: Project, skip_invalid: bool):
     )
 
 
-@cache_for_request(
-    lambda user, project, skip_invalid: (user.pk, project.pk, skip_invalid)
-)
+@cache_for_request()
 def _project_for_owner(
     user: QfcUser, project: Project, skip_invalid: bool
 ) -> Project | None:

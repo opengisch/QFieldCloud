@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.core.cache.backends.base import BaseCache
 from django.core.cache.backends.locmem import LocMemCache
+from django.db import models
 from django.http import HttpRequest
 
 # marker for separating args from kwargs (needs to be global)
@@ -53,14 +54,28 @@ def get_request_cache() -> BaseCache | None:
     return getattr(get_current_request(), "cache", None)
 
 
+def _prepare_cache_key_part(value: Any) -> str:
+    """Convert the value into a "<model_name>=<pk>" format if it is a model instance, otherwise just stringify it."""
+    if isinstance(value, models.Model):
+        return f"{value._meta.model_name}={value.pk}"
+
+    return str(value)
+
+
 def cache_calculate_key(args: tuple, kwargs: dict[str, Any]) -> str:
     """Calculate the cache key of a function call with args and kwargs.
 
     Returns:
         str: The calculated key for the function call.
     """
+    args_tuple = tuple(map(_prepare_cache_key_part, args))
+    kwargs_tuple = tuple(
+        # sort the kwargs by name to ensure the cache key stability regardless of the function call kwargs order,
+        # and prepare the value for each key
+        sorted(zip(kwargs.keys(), map(_prepare_cache_key_part, kwargs.values())))
+    )
     # combine `args` with `kwargs`, separated by the `cache_args_kwargs_marker`
-    key = tuple(args) + (cache_args_kwargs_marker,) + tuple(sorted(kwargs.items()))
+    key = args_tuple + (cache_args_kwargs_marker,) + kwargs_tuple
 
     # return as a string
     return str(key)
