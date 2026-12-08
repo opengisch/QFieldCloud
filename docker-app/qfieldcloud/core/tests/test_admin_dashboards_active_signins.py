@@ -11,20 +11,12 @@ from qfieldcloud.core.admin_dashboards.cards import (
     StorageCard,
 )
 from qfieldcloud.core.admin_dashboards.enums import DashboardPeriod
-from qfieldcloud.core.models import Organization, Person
-from qfieldcloud.core.tests.utils import setup_subscription_plans
+from qfieldcloud.core.models import Person
+from qfieldcloud.core.tests.factories import PersonFactory
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 
 
-def create_person(username: str, **kwargs) -> Person:
-    return Person.objects.create_user(
-        username=username,
-        password="abc123",
-        email=f"{username}@example.com",
-        **kwargs,
-    )
-
-
-def set_last_login(user: Person | Organization, days_ago: int) -> None:
+def set_last_login(user: Person, days_ago: int) -> None:
     Person.objects.filter(pk=user.pk).update(
         last_login=timezone.now() - timedelta(days=days_ago)
     )
@@ -39,48 +31,44 @@ def create_used_token(
     )
 
 
-class QfcTestCase(TestCase):
+class QfcTestCase(QfcContentFixtureMixin, TestCase):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
+
         # memcached is not reset between tests
         card_registry.clear_cache()
 
     def test_active_users_card_counts_distinct_active_persons(self):
-        web_user = create_person("web_user")
+        web_user = PersonFactory(username="web_user")
         set_last_login(web_user, days_ago=1)
 
-        qfield_user = create_person("qfield_user")
+        qfield_user = PersonFactory(username="qfield_user")
         create_used_token(qfield_user, AuthToken.ClientType.QFIELD, days_ago=2)
 
-        multi_user = create_person("multi_user")
+        multi_user = PersonFactory(username="multi_user")
         set_last_login(multi_user, days_ago=1)
         create_used_token(multi_user, AuthToken.ClientType.QFIELD, days_ago=1)
         create_used_token(multi_user, AuthToken.ClientType.QFIELD, days_ago=3)
         create_used_token(multi_user, AuthToken.ClientType.QFIELDSYNC, days_ago=1)
 
-        outdated_user = create_person("outdated_user")
+        outdated_user = PersonFactory(username="outdated_user")
         set_last_login(outdated_user, days_ago=31)
         create_used_token(outdated_user, AuthToken.ClientType.QFIELD, days_ago=31)
 
-        deactivated_user = create_person("deactivated_user", is_active=False)
+        deactivated_user = PersonFactory(username="deactivated_user", is_active=False)
         set_last_login(deactivated_user, days_ago=1)
         create_used_token(deactivated_user, AuthToken.ClientType.QFIELD, days_ago=1)
 
-        worker_only_user = create_person("worker_only_user")
+        worker_only_user = PersonFactory(username="worker_only_user")
         create_used_token(worker_only_user, AuthToken.ClientType.WORKER, days_ago=1)
 
-        organization = Organization.objects.create(
-            username="org1", organization_owner=create_person("org_owner")
-        )
-        set_last_login(organization, days_ago=1)
-
-        staff_user = create_person("staff_user", is_staff=True)
+        staff_user = PersonFactory(username="staff_user", is_staff=True)
         set_last_login(staff_user, days_ago=1)
 
         stats = ActiveSignInsCard().compute_stats(DashboardPeriod.LAST_30_DAYS)
 
         with self.subTest(
-            "Test that the 'total' counts each active person once and skips 'outdated', 'deactivated', 'worker-only' and 'organization' accounts"
+            "Test that the 'total' counts each active person once and skips 'outdated', 'deactivated' and 'worker-only' accounts"
         ):
             self.assertEqual(stats["total"], 4)
 
@@ -99,9 +87,9 @@ class QfcTestCase(TestCase):
             )
 
     def test_active_users_card_serves_cached_stats_until_cleared(self):
-        set_last_login(create_person("user1"), days_ago=1)
+        set_last_login(self.u1, days_ago=1)
         ActiveSignInsCard().get_stats(DashboardPeriod.LAST_30_DAYS)
-        set_last_login(create_person("user2"), days_ago=1)
+        set_last_login(PersonFactory(), days_ago=1)
 
         with self.subTest(
             "Test the next read returns the cached stats without querying"

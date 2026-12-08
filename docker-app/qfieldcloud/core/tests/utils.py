@@ -5,7 +5,8 @@ import tempfile
 import zipfile
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
+from datetime import time as datetime_time
 from pathlib import Path
 from time import sleep
 from typing import IO
@@ -254,3 +255,11 @@ def get_test_postgis_connection() -> psycopg2.extensions.connection:
     cursor.close()
 
     return conn
+
+
+def get_noon_days_ago(days_ago: int) -> datetime:
+    """Return noon of the local calendar day `days_ago` days before today, as an aware datetime."""
+    # noon keeps the local calendar day, whatever the time zone and daylight saving time
+    day = timezone.localdate() - timedelta(days=days_ago)
+
+    return timezone.make_aware(datetime.combine(day, datetime_time(12)))
