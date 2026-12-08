@@ -223,6 +223,8 @@ class StatCard(AbstractCard[StatsT]):
 class StatBreakdownCard(StatCard[StatsT]):
     """A stat card with extra rows below the total number that split the result into parts, each with a bar showing its own share."""
 
+    should_sort_breakdown_by_value: bool = False
+
     def get_total(self, stats: StatsT) -> int:
         """Returns the total shown on the card, the count the shares of the rows are calculated from.
 
@@ -255,7 +257,8 @@ class StatBreakdownCard(StatCard[StatsT]):
                 }
             )
 
-        breakdown.sort(key=itemgetter("count"), reverse=True)
+        if self.should_sort_breakdown_by_value:
+            breakdown.sort(key=itemgetter("count"), reverse=True)
 
         return breakdown
 
