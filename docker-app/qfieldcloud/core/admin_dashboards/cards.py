@@ -185,7 +185,9 @@ class StorageCard(StatCard[StorageStats]):
 
     code = "storage"
     title = _("Total project storage")
-    hint = _("The size of every version of all project files.")
+    hint = _(
+        "Total size of all projects. Includes all file versions for all project files."
+    )
     uses_period = False
 
     def compute_stats(self, period: str | None = None) -> StorageStats:
