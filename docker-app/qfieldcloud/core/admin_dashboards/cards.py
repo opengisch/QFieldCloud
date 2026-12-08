@@ -2,7 +2,7 @@ from collections import defaultdict
 from datetime import datetime
 from typing import TypedDict
 
-from django.db.models import Count, Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django_stubs_ext import StrOrPromise
@@ -55,11 +55,20 @@ class ActiveSignInsCard(StatCard[ActiveUsersStats]):
         period_start = get_period_start(period)
 
         # Find all tokens that are from interactive clients (e.g. not qfc `workers``) and still active
-        active_tokens_qs = AuthToken.objects.values("user", "client_type").filter(
-            last_used_at__gte=period_start,
-            client_type__in=AuthToken.INTERACTIVE_CLIENT_TYPES,
-            user__type=User.Type.PERSON,
-            user__is_active=True,
+        active_tokens_qs = (
+            AuthToken.objects.values("user", "client_type")
+            .filter(
+                client_type__in=AuthToken.INTERACTIVE_CLIENT_TYPES,
+                user__type=User.Type.PERSON,
+                user__is_active=True,
+            )
+            .filter(
+                Q(last_used_at__gte=period_start)
+                | Q(
+                    last_used_at__isnull=True,
+                    created_at__gte=period_start,
+                )
+            )
         )
 
         # Find all users that have signed in the Web UI within the period
