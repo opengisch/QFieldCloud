@@ -40,7 +40,7 @@ class DashboardEntry:
 
     card: "type[AbstractCard[Any]]"
     """The card to show."""
-    columns: int = 1
+    cols: int = 1
     """How many grid columns the card spans."""
     rows: int = 1
 
@@ -428,31 +428,23 @@ class BarChartCard(AbstractCard[BarChartStats]):
 
 
 def get_dashboard_context(
-    request: HttpRequest, dashboard: list[DashboardEntry], refresh: bool = False
+    request: HttpRequest,
+    dashboard_entries: list[DashboardEntry],
+    refresh: bool = False,
 ) -> dict[str, Any]:
     """Returns the template context of a dashboard and its period picker.
 
     Args:
         request: the request, its `period` parameter picks the period
-        dashboard: the cards in the dashboard
+        dashboard_entries: the cards in the dashboard
         refresh: whether to show the button clearing the cached stats of every card
     """
     period = get_period(request.GET)
-    dashboard_cards = []
-
-    for dashboard_entry in dashboard:
-        dashboard_cards.append(
-            {
-                "columns": dashboard_entry.columns,
-                "rows": dashboard_entry.rows,
-                "html": dashboard_entry.card().render(period),
-            }
-        )
 
     return {
-        "dashboard_cards": dashboard_cards,
         "dashboard_period": period,
         "dashboard_period_title": DASHBOARD_PERIODS[period]["title"],
         "dashboard_periods": DASHBOARD_PERIODS,
+        "dashboard_entries": dashboard_entries,
         "refresh": refresh,
     }
