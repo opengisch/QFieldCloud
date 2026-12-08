@@ -147,13 +147,24 @@ class QfcTestCase(TestCase):
 
         self.assertEqual(context["dashboard_period"], DashboardPeriod.LAST_7_DAYS)
 
-    def test_dashboard_context_falls_back_to_30_days_for_an_unknown_period(self):
-        for query in ({"period": "365d"}, {"period": ""}, {}):
-            with self.subTest(query=query):
-                request = RequestFactory().get("/", query)
+    def test_dashboard_context_falls_back_to_30_days(self):
+        with self.subTest("Test an unknown period falls back to 30 days"):
+            request = RequestFactory().get("/", {"period": "666d"})
 
-                context = get_dashboard_context(request, [])
+            context = get_dashboard_context(request, [])
 
-                self.assertEqual(
-                    context["dashboard_period"], DashboardPeriod.LAST_30_DAYS
-                )
+            self.assertEqual(context["dashboard_period"], DashboardPeriod.LAST_30_DAYS)
+
+        with self.subTest("Test an empty period falls back to 30 days"):
+            request = RequestFactory().get("/", {"period": ""})
+
+            context = get_dashboard_context(request, [])
+
+            self.assertEqual(context["dashboard_period"], DashboardPeriod.LAST_30_DAYS)
+
+        with self.subTest("Test a missing period falls back to 30 days"):
+            request = RequestFactory().get("/", {})
+
+            context = get_dashboard_context(request, [])
+
+            self.assertEqual(context["dashboard_period"], DashboardPeriod.LAST_30_DAYS)
