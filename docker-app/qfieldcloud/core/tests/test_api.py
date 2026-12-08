@@ -4,27 +4,27 @@ from django.conf import settings
 from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.authentication.models import AuthToken
-from qfieldcloud.core.models import Person
-from qfieldcloud.core.tests.utils import setup_subscription_plans
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 from qfieldcloud.project.models import Project
 
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(APITransactionTestCase):
+class QfcTestCase(QfcContentFixtureMixin, APITransactionTestCase):
     def setUp(self):
-        # Create needed subscription relations
-        setup_subscription_plans()
+        super().setUp()
 
-        # Set up a user to own projects
-        self.user = Person.objects.create_user(username="user1", password="abc123")
-        self.token = AuthToken.objects.get_or_create(user=self.user)[0]
+        self.token = AuthToken.objects.get_or_create(user=self.u1)[0]
 
-        # Create a bunch of public projects
+        # Create a bunch of public projects, including `p1`
         self.total_projects = 50
+
+        self.p1.is_public = True
+        self.p1.save(update_fields=["is_public"])
+
         projects = (
-            Project(name=f"project{n}", is_public=True, owner=self.user)
-            for n in range(self.total_projects)
+            Project(name=f"project{n}", is_public=True, owner=self.u1)
+            for n in range(1, self.total_projects)
         )
         Project.objects.bulk_create(projects)
 

@@ -18,15 +18,15 @@ from qfieldcloud.core.middleware.current_request import (
     get_request_cache,
 )
 from qfieldcloud.core.models import Person
-from qfieldcloud.core.tests.utils import setup_subscription_plans
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 from qfieldcloud.project.models import Project
 
 logging.disable(logging.CRITICAL)
 
 
-class RequestCacheTestCase(APITransactionTestCase):
+class RequestCacheTestCase(QfcContentFixtureMixin, APITransactionTestCase):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
         self.request = RequestFactory().get("/")
         self.request.cache = RequestCache()
@@ -125,8 +125,6 @@ class RequestCacheTestCase(APITransactionTestCase):
         fn.assert_not_called()
 
     def test_separates_project_roles_by_skip_invalid(self):
-        u1 = Person.objects.create(username="u1")
-        project = Project.objects.create(name="p1", owner=u1)
 
         def project_for_owner_qs(_user, _project, skip_invalid):
             return Mock(first=Mock(return_value=f"skip_invalid={skip_invalid}"))
@@ -137,34 +135,32 @@ class RequestCacheTestCase(APITransactionTestCase):
             side_effect=project_for_owner_qs,
         ):
             self.assertEqual(
-                permissions_utils._project_for_owner(u1, project, False),
+                permissions_utils._project_for_owner(self.u1, self.p1, False),
                 "skip_invalid=False",
             )
             self.assertEqual(
-                permissions_utils._project_for_owner(u1, project, True),
+                permissions_utils._project_for_owner(self.u1, self.p1, True),
                 "skip_invalid=True",
             )
 
     def test_cache_project_for_request_skips_the_project_role_query(self):
-        u1 = Person.objects.create(username="u1")
-        Project.objects.create(name="p1", owner=u1)
-        project = Project.objects.for_user(u1).get(name="p1")
-        self.request.user = u1
+        project = Project.objects.for_user(self.u1).get(name="p1")
+        self.request.user = self.u1
 
         cache_project_for_request(self.request, project)
 
         with self.assertNumQueries(0):
-            cached_project = permissions_utils._project_for_owner(u1, project, False)
+            cached_project = permissions_utils._project_for_owner(
+                self.u1, project, False
+            )
 
             self.assertEqual(cached_project, project)
             self.assertEqual(cached_project.user_role, project.user_role)
 
     def test_cache_project_for_request_only_caches_for_the_request_user(self):
-        u1 = Person.objects.create(username="u1")
         u2 = Person.objects.create(username="u2")
-        Project.objects.create(name="p1", owner=u1)
-        project = Project.objects.for_user(u1).get(name="p1")
-        self.request.user = u1
+        project = Project.objects.for_user(self.u1).get(name="p1")
+        self.request.user = self.u1
 
         cache_project_for_request(self.request, project)
 

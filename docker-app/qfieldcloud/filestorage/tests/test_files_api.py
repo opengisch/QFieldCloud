@@ -17,16 +17,17 @@ from rest_framework.response import Response
 from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.core.models import (
-    Organization,
     OrganizationMember,
     Person,
     ProjectCollaborator,
     User,
 )
-from qfieldcloud.core.tests.mixins import QfcFilesTestCaseMixin
+from qfieldcloud.core.tests.mixins import (
+    QfcContentFixtureMixin,
+    QfcFilesTestCaseMixin,
+)
 from qfieldcloud.core.tests.utils import (
     get_named_file_with_size,
-    setup_subscription_plans,
 )
 from qfieldcloud.filestorage.models import File, FileVersion
 from qfieldcloud.project.enums import ProjectCollaboratorRole
@@ -44,18 +45,13 @@ def qgis_contents(seconds: int = 0, version: str = "3.44.7-Solothurn") -> String
     )
 
 
-class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
+class QfcTestCase(
+    QfcContentFixtureMixin, QfcFilesTestCaseMixin, APITransactionTestCase
+):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        # Create a user
-        self.u1 = Person.objects.create_user(username="u1", password="abc123")
         self.t1 = self._get_token_for_user(self.u1)
-        self.p1 = Project.objects.create(
-            owner=self.u1,
-            name="p1",
-            file_storage="default",
-        )
 
     def refresh_project(self) -> None:
         self.p1.refresh_from_db(
@@ -430,27 +426,25 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         self.assertIsNone(self.p1.the_qgis_file_name)
 
     def test_upload_file_by_organization_admin_succeeds(self):
-        # create a new organization and a user that has role ADMIN in the organization
+        # create a user that has role ADMIN in the organization
         u2 = Person.objects.create_user(username="u2", password="abc123")
-        o1 = Organization.objects.create(username="o1", organization_owner=self.u1)
         OrganizationMember.objects.create(
-            member=u2, organization=o1, role=OrganizationMember.Roles.ADMIN
+            member=u2, organization=self.o1, role=OrganizationMember.Roles.ADMIN
         )
 
-        self.p1.owner = o1
+        self.p1.owner = self.o1
         self.p1.save(update_fields=["owner"])
 
         self.assertFileUploaded(u2, self.p1, "file.name", StringIO("Hello1!"))
 
     def test_upload_file_by_organization_member_fails(self):
-        # create a new organization and a user that has role MEMBER in the organization
+        # create a user that has role MEMBER in the organization
         u2 = Person.objects.create_user(username="u2", password="abc123")
-        o1 = Organization.objects.create(username="o1", organization_owner=self.u1)
         OrganizationMember.objects.create(
-            member=u2, organization=o1, role=OrganizationMember.Roles.MEMBER
+            member=u2, organization=self.o1, role=OrganizationMember.Roles.MEMBER
         )
 
-        self.p1.owner = o1
+        self.p1.owner = self.o1
         self.p1.save(update_fields=["owner"])
 
         response = self._upload_file(u2, self.p1, "file.name", StringIO("Hello1!"))
@@ -462,11 +456,10 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         self.assertIsNone(self.p1.the_qgis_file_name)
 
     def test_upload_by_non_organization_member_fails(self):
-        # create a new organization and a user that is not a member
+        # create a user that is not a member
         u2 = Person.objects.create_user(username="u2", password="abc123")
-        o1 = Organization.objects.create(username="o1", organization_owner=self.u1)
 
-        self.p1.owner = o1
+        self.p1.owner = self.o1
         self.p1.save(update_fields=["owner"])
 
         response = self._upload_file(u2, self.p1, "file.name", StringIO("Hello1!"))

@@ -5,30 +5,21 @@ from rest_framework import status
 from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.authentication.models import AuthToken
-from qfieldcloud.core.models import (
-    Person,
+from qfieldcloud.core.tests.mixins import (
+    QfcContentFixtureMixin,
+    QfcFilesTestCaseMixin,
 )
-from qfieldcloud.core.tests.mixins import QfcFilesTestCaseMixin
-from qfieldcloud.core.tests.utils import (
-    setup_subscription_plans,
-)
-from qfieldcloud.project.models import Project
 
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
+class QfcTestCase(
+    QfcContentFixtureMixin, QfcFilesTestCaseMixin, APITransactionTestCase
+):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        # Create a user
-        self.u1 = Person.objects.create_user(username="u1", password="abc123")
         self.t1 = AuthToken.objects.get_or_create(user=self.u1)[0]
-        self.p1 = Project.objects.create(
-            owner=self.u1,
-            name="p1",
-            file_storage="default",
-        )
 
     def test_upload_file_succeeds(self):
         self.assertEqual(self.u1.useraccount.storage_used_bytes, 0)
