@@ -53,7 +53,7 @@ class DashboardCardBreakdownRow(TypedDict):
     count: int
     """The number shown at the end of the row."""
     percent: int
-    """Percentage of the total this row is, a whole number from 0 to 100. Determins the bar size."""
+    """Percentage of the total this row is, a whole number from 0 to 100. Determines the bar size."""
 
 
 class CardContext(TypedDict):
@@ -62,7 +62,7 @@ class CardContext(TypedDict):
     title: StrOrPromise
     """The card title."""
     hint: StrOrPromise
-    """User-facing detailed explanation about the of the card."""
+    """User-facing detailed explanation about the card."""
     stats: Mapping[str, object]
     """The stats of the card."""
 
