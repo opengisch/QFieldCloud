@@ -15,7 +15,7 @@ beautifulsoup4==4.15.0
     # via django-bootstrap4
 boto3==1.44.16
     # via -r requirements.in
-boto3-stubs==1.44.7
+boto3-stubs==1.44.18
     # via -r requirements.in
 botocore==1.44.18
     # via
@@ -176,7 +176,7 @@ oauthlib==4.0.1
     # via django-allauth
 packaging==26.3
     # via django-notifications-hq
-phonenumbers==9.0.44
+phonenumbers==9.0.45
     # via -r requirements.in
 pillow==13.0.0
     # via
