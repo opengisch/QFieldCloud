@@ -32,7 +32,7 @@ class RequestCacheTestCase(APITransactionTestCase):
         set_current_request(self.request)
         self.addCleanup(lambda: set_current_request(None))
 
-    def cache_mock(self, fn, key_modifier=None):
+    def cache_mock(self, fn, key_fn=None):
         """Decorate a real function delegating to the `fn` mock, as mocks have no `__qualname__`."""
 
         def delegate(*args, **kwargs):
@@ -41,7 +41,7 @@ class RequestCacheTestCase(APITransactionTestCase):
         # make the key unique per mock, so the decorated functions do not share results
         delegate.__qualname__ = f"delegate_{id(fn)}"
 
-        return cache_for_request(key_modifier)(delegate)
+        return cache_for_request(key_fn)(delegate)
 
     def test_caches_result_for_the_same_arguments(self):
         fn = Mock(side_effect=lambda value: object())
@@ -103,9 +103,9 @@ class RequestCacheTestCase(APITransactionTestCase):
         self.assertIsNot(cached_fn(1), first)
         self.assertEqual(fn.call_count, 2)
 
-    def test_key_modifier_shares_results_for_equal_modified_keys(self):
+    def test_key_fn_shares_results_for_equal_keys(self):
         fn = Mock(side_effect=lambda obj: obj.name)
-        cached_fn = self.cache_mock(fn, lambda obj: (obj.pk,))
+        cached_fn = self.cache_mock(fn, lambda obj: f"pk={obj.pk}")
 
         self.assertEqual(cached_fn(SimpleNamespace(pk=1, name="a")), "a")
         self.assertEqual(cached_fn(SimpleNamespace(pk=1, name="b")), "a")
@@ -114,7 +114,7 @@ class RequestCacheTestCase(APITransactionTestCase):
 
     def test_cache_key_matches_the_key_used_by_the_decorated_function(self):
         fn = Mock(return_value="computed")
-        cached_fn = self.cache_mock(fn, lambda obj: (obj.pk,))
+        cached_fn = self.cache_mock(fn, lambda obj: f"pk={obj.pk}")
 
         key = cached_fn.cache_key(Mock(pk=1))
         setattr(get_request_cache(), key, "stored")

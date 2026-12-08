@@ -82,7 +82,7 @@ def cache_calculate_key(args: tuple, kwargs: dict[str, Any]) -> str:
 
 
 def cache_for_request(
-    key_modifier: Callable[..., tuple] | None = None,
+    key_fn: Callable[..., str] | None = None,
 ) -> Callable:
     """Decorator that allows to cache a function call with parameters and its result only for the current request.
 
@@ -90,18 +90,20 @@ def cache_for_request(
     As soon as the request is destroyed, the cache is destroyed.
 
     Args:
-        key_modifier: Optional callable receiving the same `args` and `kwargs` as the decorated function and returning a tuple of the values that make up the cache key.
-            When not set, all `args` and `kwargs` are used.
+        key_fn: Optional callable receiving the same `args` and `kwargs` as the decorated function and returning the cache key.
+            When not set, all `args` and `kwargs` are used to build a cache key.
     """
 
     def decorator(fn: Callable):
         def cache_key(*args, **kwargs) -> str:
             """Return the request cache key for calling the function with `args` and `kwargs`."""
-            if key_modifier is not None:
-                args, kwargs = key_modifier(*args, **kwargs), {}
+            if key_fn is None:
+                # the function name is part of the key, so different functions called with the same arguments do not share results
+                return cache_calculate_key(
+                    (fn.__module__, fn.__qualname__, *args), kwargs
+                )
 
-            # the function is part of the key, so different functions called with the same arguments do not share results
-            return cache_calculate_key((fn.__module__, fn.__qualname__, *args), kwargs)
+            return key_fn(*args, **kwargs)
 
         @functools.wraps(fn)
         def wrapper(*args, **kwargs):
