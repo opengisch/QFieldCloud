@@ -1,3 +1,4 @@
+import itertools
 import logging
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -44,12 +45,13 @@ class RequestCacheTestCase(APITransactionTestCase):
         return cache_for_request(key_fn)(delegate)
 
     def test_caches_result_for_the_same_arguments(self):
-        fn = Mock(side_effect=lambda value: object())
+        counter = itertools.count()
+        fn = Mock(side_effect=lambda value: next(counter))
         cached_fn = self.cache_mock(fn)
 
         first = cached_fn(1)
 
-        self.assertIs(cached_fn(1), first)
+        self.assertEqual(cached_fn(1), first)
         self.assertEqual(fn.call_count, 1)
 
     def test_calls_function_again_for_different_arguments(self):
@@ -91,7 +93,8 @@ class RequestCacheTestCase(APITransactionTestCase):
         self.assertEqual(fn.call_count, 2)
 
     def test_does_not_share_results_between_requests(self):
-        fn = Mock(side_effect=lambda value: object())
+        counter = itertools.count()
+        fn = Mock(side_effect=lambda value: next(counter))
         cached_fn = self.cache_mock(fn)
 
         first = cached_fn(1)
@@ -100,7 +103,7 @@ class RequestCacheTestCase(APITransactionTestCase):
         next_request.cache = RequestCache()
         set_current_request(next_request)
 
-        self.assertIsNot(cached_fn(1), first)
+        self.assertNotEqual(cached_fn(1), first)
         self.assertEqual(fn.call_count, 2)
 
     def test_key_fn_shares_results_for_equal_keys(self):
@@ -117,7 +120,7 @@ class RequestCacheTestCase(APITransactionTestCase):
         cached_fn = self.cache_mock(fn, lambda obj: f"pk={obj.pk}")
 
         key = cached_fn.cache_key(Mock(pk=1))
-        setattr(get_request_cache(), key, "stored")
+        get_request_cache().set(key, "stored")
 
         self.assertEqual(cached_fn(Mock(pk=1)), "stored")
         fn.assert_not_called()
@@ -152,9 +155,10 @@ class RequestCacheTestCase(APITransactionTestCase):
         cache_project_for_request(self.request, project)
 
         with self.assertNumQueries(0):
-            self.assertIs(
-                permissions_utils._project_for_owner(u1, project, False), project
-            )
+            cached_project = permissions_utils._project_for_owner(u1, project, False)
+
+            self.assertEqual(cached_project, project)
+            self.assertEqual(cached_project.user_role, project.user_role)
 
     def test_cache_project_for_request_only_caches_for_the_request_user(self):
         u1 = Person.objects.create(username="u1")

@@ -14,6 +14,9 @@ from django.http import HttpRequest
 # marker for separating args from kwargs (needs to be global)
 cache_args_kwargs_marker = object()
 
+# marker for a missing cache entry, as `None` is a valid cached result
+cache_missing_marker = object()
+
 current_request = contextvars.ContextVar("Current request")
 
 logger = logging.getLogger(__name__)
@@ -116,12 +119,12 @@ def cache_for_request(
             key = cache_key(*args, **kwargs)
 
             # cache found -> check if a result is already available for this function call
-            try:
-                result = getattr(cache, key)
-            except AttributeError:
+            result = cache.get(key, cache_missing_marker)
+
+            if result is cache_missing_marker:
                 # no result available -> execute function
                 result = fn(*args, **kwargs)
-                setattr(cache, key, result)
+                cache.set(key, result, timeout=None)
 
             return result
 
@@ -147,7 +150,7 @@ def cache_project_for_request(request: HttpRequest, project: "Project") -> None:
 
     # the projects are expected to come from `Project.objects.for_user(user)`, which does not skip invalid collaborators
     key = _project_for_owner.cache_key(request.user, project, False)
-    setattr(cache, key, project)
+    cache.set(key, project, timeout=None)
 
 
 class RequestCache(LocMemCache):
@@ -164,6 +167,11 @@ class RequestCache(LocMemCache):
         self._cache = OrderedDict()
         self._expire_info = {}
         self._lock = Lock()
+
+    def validate_key(self, key: str) -> None:
+        # The keys never reach memcached, so skip the memcached compatibility checks,
+        # which warn about the spaces in the keys produced by `cache_calculate_key()`.
+        pass
 
 
 class CurrentRequestMiddleware:
