@@ -9,14 +9,12 @@ class DashboardPeriod(StrEnumProperties):
     """The periods an admin can pick for the dashboard, each counted back from now.
 
     The value is used in the `period` parameter and in the cache keys of the cards.
-
-    Attributes:
-        label: the name shown in the period picker, e.g. "Last 30 days"
-        duration: how far back from now the period goes
     """
 
     label: StrOrPromise
+    """the name shown in the period picker, e.g. "Last 30 days" """
     duration: timedelta
+    """how far back from now the period goes"""
 
     LAST_24_HOURS = "24h", _("Last 24 hours"), timedelta(hours=24)
     LAST_7_DAYS = "7d", _("Last 7 days"), timedelta(days=7)
