@@ -82,7 +82,10 @@ from qfieldcloud.core.admin_dashboards.cards import (
     NewProjectsCard,
     StorageCard,
 )
-from qfieldcloud.core.admin_dashboards.periods_utils import get_period
+from qfieldcloud.core.admin_dashboards.enums import (
+    DEFAULT_DASHBOARD_PERIOD,
+    DashboardPeriod,
+)
 from qfieldcloud.core.models import (
     ApplyJob,
     ApplyJobDelta,
@@ -236,7 +239,11 @@ class QfcAdminSite(UnfoldAdminSite):
         messages.success(request, _("Dashboards have been refreshed."))
 
         index_url = reverse("admin:index", current_app=self.name)
-        period = get_period(request.POST)
+
+        try:
+            period = DashboardPeriod(request.POST.get("period"))
+        except ValueError:
+            period = DEFAULT_DASHBOARD_PERIOD
 
         return HttpResponseRedirect(f"{index_url}?period={period}")
 

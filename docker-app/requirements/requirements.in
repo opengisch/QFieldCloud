@@ -39,6 +39,7 @@ django-stubs-ext==6.1.2
 djangorestframework==3.18.3
 djangorestframework-stubs==3.18.2
 drf-spectacular==0.30.0
+enum-properties==2.8.4
 json-log-formatter==1.2.1
 mypy-boto3-s3==1.44.14
 phonenumbers==9.0.45

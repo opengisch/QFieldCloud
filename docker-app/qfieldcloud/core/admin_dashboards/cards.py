@@ -14,7 +14,7 @@ from qfieldcloud.core.admin_dashboards.base import (
     StatBreakdownCard,
     StatCard,
 )
-from qfieldcloud.core.admin_dashboards.periods_utils import get_period_start
+from qfieldcloud.core.admin_dashboards.enums import DashboardPeriod
 from qfieldcloud.core.models import Job, Person, User
 from qfieldcloud.core.templatetags.filters import filesizeformat10
 from qfieldcloud.project.models import Project
@@ -52,9 +52,9 @@ class ActiveSignInsCard(StatCard[ActiveUsersStats]):
     title = _("User sign-ins")
     hint = _("Unique new user sing-ins.")
 
-    def compute_stats(self, period: str | None = None) -> ActiveUsersStats:
+    def compute_stats(self, period: DashboardPeriod) -> ActiveUsersStats:
         now = timezone.now()
-        period_start = get_period_start(period)
+        period_start = now - period.duration
 
         # Find all tokens that are from interactive clients (e.g. not qfc `workers``) and still active
         active_tokens_qs = (
@@ -185,7 +185,7 @@ class StorageCard(StatCard[StorageStats]):
     )
     uses_period = False
 
-    def compute_stats(self, period: str | None = None) -> StorageStats:
+    def compute_stats(self, period: DashboardPeriod) -> StorageStats:
         project_files_bytes = Project.objects.aggregate(
             total=Sum("file_storage_bytes", default=0)
         )["total"]
