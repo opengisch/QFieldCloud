@@ -16,7 +16,7 @@ convert2qgis @ https://github.com/opengisch/convert2qgis/archive/bc85533c8e840cd
     # via -r requirements_test.in
 coverage==7.18.0
     # via -r requirements_test.in
-geopandas==1.2.0
+geopandas==1.2.1
     # via -r requirements_test.in
 h11==0.16.0
     # via wsproto
