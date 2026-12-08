@@ -21,6 +21,8 @@ from qgis.core import (
     QgsRasterLayer,
     QgsRectangle,
     QgsReferencedRectangle,
+    QgsVectorTileLayer,
+    QgsVectorTileUtils,
 )
 
 from qfc_worker.commands_base import QfcBaseCommand
@@ -438,6 +440,20 @@ def extract_layer_data(the_qgis_file_name: str | Path) -> dict:
 
 
 def create_basemap_layer(basemap_config: BasemapConfig) -> QgsRasterLayer | None:
+    if basemap_config["url"].find(".json") or basemap_config["url"].find("/style"):
+        # Vector tile style URL
+        source = f"type=xyz&styleUrl={basemap_config['url']}"
+        source = QgsVectorTileUtils.updateUriSources(source)
+        layer = QgsVectorTileLayer(
+            source,
+            basemap_config["name"],
+        )
+
+        error = ""
+        warnings = []
+        (ok, layers) = layer.loadDefaultStyleAndSubLayers(error, warnings)
+        return layer
+
     layer = QgsRasterLayer(
         f"type=xyz&tilePixelRatio=1&url={basemap_config['url']}&zmax=19&zmin=0&crs=EPSG3857",
         basemap_config["name"],
