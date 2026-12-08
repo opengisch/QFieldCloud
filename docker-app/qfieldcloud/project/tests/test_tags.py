@@ -181,17 +181,45 @@ class QfcTestCase(APITestCase):
         self.assertTrue(Tag.objects.filter(name="shared").exists())
         self.assertTrue(Tag.objects.filter(pk=self.approved_tag.pk).exists())
 
-    def test_owner_change_detaches_private_tags_and_keeps_system_tags(self):
+    def test_owner_change_moves_private_tags_to_the_new_owner_pool(self):
         project2 = Project.objects.create(name="project2", owner=self.user1)
+        Tag.objects.create(owner=self.user2, name="Only_Here")
         set_project_tags(self.project1, ["only_here", "shared", "approved"])
         set_project_tags(project2, ["shared"])
 
         self.project1.owner = self.user2
         self.project1.save()
 
-        self.assertEqual(self._tag_names(self.project1), ["approved"])
-        self.assertFalse(Tag.objects.filter(name="only_here").exists())
-        self.assertEqual(self._tag_names(project2), ["shared"])
+        with self.subTest("Test the project keeps its system tags private tags"):
+            self.assertEqual(
+                list(self.project1.tags.values_list("name", "owner__username")),
+                [("approved", None), ("Only_Here", "user2"), ("shared", "user2")],
+            )
+
+        with self.subTest(
+            "Test every private tag on the project is owned by the new owner"
+        ):
+            self.assertEqual(
+                list(self.project1.tags.private().values_list("owner", flat=True)),
+                [self.user2.pk, self.user2.pk],
+            )
+            self.assertFalse(self.project1.tags.filter(owner=self.user1).exists())
+
+        with self.subTest(
+            "Test the new owner's existing tag is reused ignoring case, not duplicated"
+        ):
+            self.assertEqual(Tag.objects.filter(owner=self.user2).count(), 2)
+
+        with self.subTest(
+            "Test the old owner's tags are deleted unless another project uses them"
+        ):
+            self.assertEqual(
+                list(
+                    Tag.objects.filter(owner=self.user1).values_list("name", flat=True)
+                ),
+                ["shared"],
+            )
+            self.assertEqual(self._tag_names(project2), ["shared"])
 
     def test_save_without_owner_change_keeps_private_tags(self):
         set_project_tags(self.project1, ["survey"])

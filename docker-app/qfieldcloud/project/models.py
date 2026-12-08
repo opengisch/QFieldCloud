@@ -1375,12 +1375,27 @@ class Project(models.Model):
         self.tags.remove(*private_tag_ids)
         Tag.objects.prune_unused(private_tag_ids)  # type: ignore[attr-defined]
 
+    def move_private_tags_to_owner(self) -> None:
+        """Move the project's private tags to the pool of its current owner.
+
+        The project keeps the same tag names. The private tags are detached first,
+        which deletes the old owner's tags that no other project uses. Then
+        `set_project_tags()` finds or creates each name in the new owner's pool.
+        System tags stay.
+        """
+        from qfieldcloud.project.utils.tags_utils import set_project_tags
+
+        tag_names = list(self.tags.values_list("name", flat=True))
+
+        self.detach_private_tags()
+        set_project_tags(self, tag_names)
+
     def save(self, recompute_storage=False, *args, **kwargs):
         self.clean()
         logger.debug(f"Saving project {self}...")
         additional_update_fields = set()
 
-        # Private tags come from the owner's pool, so they can't follow the project to a new owner.
+        # Private tags come from the owner's pool, so on an owner change they move to the new owner's pool.
         is_owner_changed = False
         update_fields = kwargs.get("update_fields")
 
@@ -1421,7 +1436,7 @@ class Project(models.Model):
             super().save(*args, **kwargs)
 
             if is_owner_changed:
-                self.detach_private_tags()
+                self.move_private_tags_to_owner()
 
     def get_file(self, filename: str) -> File:
         return self.project_files.get_by_name(filename)  # type: ignore
