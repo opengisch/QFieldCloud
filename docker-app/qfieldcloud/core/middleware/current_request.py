@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 
 def set_current_request(request: HttpRequest | None) -> contextvars.Token:
-    """Binds the request to the current thread.
+    """Binds the request to the current context.
 
     Args:
         request: Django request object, or `None` to reset
@@ -30,13 +30,13 @@ def set_current_request(request: HttpRequest | None) -> contextvars.Token:
     Returns:
         The token that can be used to reset the context variable.
     """
-    logger.debug("Save request in current thread")
+    logger.debug("Save request in current context")
 
     return current_request.set(request)
 
 
 def get_current_request() -> HttpRequest | None:
-    """Gets the request from the current thread.
+    """Gets the request from the current context.
 
     Returns:
         Django request object or `None` if no request is set.
@@ -45,7 +45,7 @@ def get_current_request() -> HttpRequest | None:
 
 
 def get_request_cache() -> BaseCache | None:
-    """Return the current requests cache.
+    """Return the current request's cache.
 
     Returns:
         The cache object associated with the current request, or `None` if no cache is available.
@@ -153,7 +153,7 @@ class CurrentRequestMiddleware:
     """Saves the current request in the context variable.
 
     This middleware saves the currently processed request
-    in the working thread. This allows us to access the
+    in the working context. This allows us to access the
     request everywhere, and don't need to pass it to every
     function.
     """
