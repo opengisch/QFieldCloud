@@ -75,7 +75,7 @@ class AuthTokenAdmin(QFieldCloudModelAdmin):
     search_fields = ("user__username__iexact", "client_type", "key__startswith")
 
     dashboard: list[DashboardEntry] = [
-        DashboardEntry(ActiveSignInsByClientTypeCard, columns=5),
+        DashboardEntry(ActiveSignInsByClientTypeCard, cols=5),
     ]
 
     def expire_selected_tokens(self, request: HttpRequest, queryset: QuerySet) -> None:

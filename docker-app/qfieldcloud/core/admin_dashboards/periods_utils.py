@@ -41,6 +41,14 @@ def get_period(query_dict: QueryDict) -> str:
     return DEFAULT_DASHBOARD_PERIOD
 
 
+def get_valid_period_str(period: str) -> str:
+    """Returns a period string that is valid for the dashboard."""
+    if period in DASHBOARD_PERIODS:
+        return period
+
+    return DEFAULT_DASHBOARD_PERIOD
+
+
 def get_period_duration(period: str | None) -> timedelta:
     """Returns how far back from now the `period` goes.
 

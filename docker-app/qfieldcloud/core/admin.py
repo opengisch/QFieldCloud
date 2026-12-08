@@ -124,8 +124,8 @@ class QfcAdminSite(UnfoldAdminSite):
 
     dashboard: list[DashboardEntry] = [
         DashboardEntry(ActiveSignInsCard),
-        DashboardEntry(NewProjectsCard, columns=2, rows=2),
-        DashboardEntry(NewJobsCard, columns=2, rows=2),
+        DashboardEntry(NewProjectsCard, cols=2, rows=2),
+        DashboardEntry(NewJobsCard, cols=2, rows=2),
         DashboardEntry(StorageCard),
     ]
 
