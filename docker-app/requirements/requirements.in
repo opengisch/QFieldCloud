@@ -1,5 +1,5 @@
 boto3-stubs==1.44.18
-boto3==1.44.16
+boto3==1.44.19
 deprecated==3.0.1
 django-allauth[socialaccount]==65.23.1
 django-auditlog==3.4.2
