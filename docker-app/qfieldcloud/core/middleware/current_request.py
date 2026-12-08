@@ -17,26 +17,14 @@ cache_args_kwargs_marker = object()
 # marker for a missing cache entry, as `None` is a valid cached result
 cache_missing_marker = object()
 
-current_request = contextvars.ContextVar("Current request")
+current_request: contextvars.ContextVar[HttpRequest | None] = contextvars.ContextVar(
+    "Current request"
+)
 
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from qfieldcloud.core.models import Project
-
-
-def set_current_request(request: HttpRequest | None) -> contextvars.Token:
-    """Binds the request to the current context.
-
-    Args:
-        request: Django request object, or `None` to reset
-
-    Returns:
-        The token that can be used to reset the context variable.
-    """
-    logger.debug("Save request in current context")
-
-    return current_request.set(request)
 
 
 def get_current_request() -> HttpRequest | None:
@@ -187,13 +175,7 @@ class CurrentRequestMiddleware:
         self.get_response = get_response
 
     def __call__(self, request) -> Any:
-        set_current_request(request)
-
         request.cache = RequestCache()
 
-        try:
-            response = self.get_response(request)
-        finally:
-            set_current_request(None)
-
-        return response
+        with current_request.set(request):
+            return self.get_response(request)

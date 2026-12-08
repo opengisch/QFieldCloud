@@ -13,9 +13,9 @@ from qfieldcloud.core.middleware.current_request import (
     RequestCache,
     cache_for_request,
     cache_project_for_request,
+    current_request,
     get_current_request,
     get_request_cache,
-    set_current_request,
 )
 from qfieldcloud.core.models import Person
 from qfieldcloud.core.tests.utils import setup_subscription_plans
@@ -30,8 +30,7 @@ class RequestCacheTestCase(APITransactionTestCase):
 
         self.request = RequestFactory().get("/")
         self.request.cache = RequestCache()
-        set_current_request(self.request)
-        self.addCleanup(lambda: set_current_request(None))
+        self.enterContext(current_request.set(self.request))
 
     def cache_mock(self, fn, key_fn=None):
         """Decorate a real function delegating to the `fn` mock, as mocks have no `__qualname__`."""
@@ -84,7 +83,7 @@ class RequestCacheTestCase(APITransactionTestCase):
         self.assertEqual(get_second(1), "second 1")
 
     def test_does_not_cache_without_current_request(self):
-        set_current_request(None)
+        self.enterContext(current_request.set(None))
         fn = Mock(return_value="result")
         cached_fn = self.cache_mock(fn)
 
@@ -101,7 +100,7 @@ class RequestCacheTestCase(APITransactionTestCase):
 
         next_request = RequestFactory().get("/")
         next_request.cache = RequestCache()
-        set_current_request(next_request)
+        self.enterContext(current_request.set(next_request))
 
         self.assertNotEqual(cached_fn(1), first)
         self.assertEqual(fn.call_count, 2)
