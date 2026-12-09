@@ -25,10 +25,9 @@ from qfieldcloud.core.admin_dashboards.bar_charts_utils import (
     get_bar_labels,
     get_bar_positions,
 )
-from qfieldcloud.core.admin_dashboards.periods_utils import (
-    DASHBOARD_PERIODS,
-    get_period,
-    get_period_duration,
+from qfieldcloud.core.admin_dashboards.enums import (
+    DEFAULT_DASHBOARD_PERIOD,
+    DashboardPeriod,
 )
 
 StatsT = TypeVar("StatsT", bound=Mapping[str, object])
@@ -111,21 +110,22 @@ class AbstractCard(ABC, Generic[StatsT]):
             card_registry.register(cls)
 
     @classmethod
-    def get_cache_key(cls, period: str | None) -> str:
-        """Returns the cache key for stats of the card for a given `period`, if any.
+    def get_cache_key(cls, period: DashboardPeriod) -> str:
+        """Returns the cache key for stats of the card for a given `period`.
 
+        Cards that do not use the period share one key for every period.
         The key ends with the QFieldCloud release, so a deploy never reads stats cached by the previous release.
         """
-        if period is None:
+        if not cls.uses_period:
             return f"admin:dashboard:{cls.code}:{settings.SENTRY_RELEASE}"
 
         return f"admin:dashboard:{cls.code}:{period}:{settings.SENTRY_RELEASE}"
 
     @abstractmethod
-    def compute_stats(self, period: str | None = None) -> StatsT:
+    def compute_stats(self, period: DashboardPeriod, /) -> StatsT:
         """Computes the stats of the card for a given `period` from the database, ignoring the cache."""
 
-    def get_stats(self, period: str | None = None) -> StatsT:
+    def get_stats(self, period: DashboardPeriod) -> StatsT:
         """Returns the stats of the card for a given `period` from the cache, or computes them and caches them for `ADMIN_DASHBOARDS_CACHE_TTL_MINUTES`.
 
         A TTL of 0 disables the cache. If the cache is unreachable, the stats are computed on every call.
@@ -142,7 +142,7 @@ class AbstractCard(ABC, Generic[StatsT]):
             ),
         )
 
-    def get_context_data(self, period: str | None, stats: StatsT) -> CardContext:
+    def get_context_data(self, period: DashboardPeriod, stats: StatsT) -> CardContext:
         """Returns the context of the card template."""
         return {
             "title": self.title,
@@ -150,18 +150,11 @@ class AbstractCard(ABC, Generic[StatsT]):
             "stats": stats,
         }
 
-    def render(self, period: str) -> SafeString:
+    def render(self, period: DashboardPeriod) -> SafeString:
         """Returns the HTML of the card for a given `period`."""
-        card_period: str | None = None
+        stats = self.get_stats(period)
 
-        if self.uses_period:
-            card_period = period
-
-        stats = self.get_stats(card_period)
-
-        return render_to_string(
-            self.template, self.get_context_data(card_period, stats)
-        )
+        return render_to_string(self.template, self.get_context_data(period, stats))
 
 
 class CardRegistry:
@@ -176,9 +169,7 @@ class CardRegistry:
         cache_keys: set[str] = set()
 
         for card_class in self._card_classes:
-            cache_keys.add(card_class.get_cache_key(None))
-
-            for period in DASHBOARD_PERIODS:
+            for period in DashboardPeriod:
                 cache_keys.add(card_class.get_cache_key(period))
 
         cache.delete_many(list(cache_keys))
@@ -199,7 +190,9 @@ class StatCard(AbstractCard[StatsT]):
         """
         return cast("int | str", stats["total"])
 
-    def get_context_data(self, period: str | None, stats: StatsT) -> StatCardContext:
+    def get_context_data(
+        self, period: DashboardPeriod, stats: StatsT
+    ) -> StatCardContext:
         context = super().get_context_data(period, stats)
 
         return {
@@ -250,7 +243,9 @@ class StatBreakdownCard(StatCard[StatsT]):
 
         return breakdown
 
-    def get_context_data(self, period: str | None, stats: StatsT) -> StatCardContext:
+    def get_context_data(
+        self, period: DashboardPeriod, stats: StatsT
+    ) -> StatCardContext:
         context = super().get_context_data(period, stats)
         context["breakdown"] = self.get_breakdown(stats)
 
@@ -324,9 +319,9 @@ class BarChartCard(AbstractCard[BarChartStats]):
     def get_series(self) -> list[BarChartSeries]:
         """Returns the series of the chart, each counted in its own bars."""
 
-    def compute_stats(self, period: str | None = None) -> BarChartStats:
+    def compute_stats(self, period: DashboardPeriod) -> BarChartStats:
         """Counts the items of each series per bar of the `period`, ignoring the cache."""
-        period_duration = get_period_duration(period)
+        period_duration = period.duration
         bar_kind = get_bar_kind(period_duration)
         bars = get_bar_positions(period_duration)
         counts_by_series: dict[str, list[int]] = {}
@@ -415,7 +410,7 @@ class BarChartCard(AbstractCard[BarChartStats]):
         return json.dumps(options)
 
     def get_context_data(
-        self, period: str | None, stats: BarChartStats
+        self, period: DashboardPeriod, stats: BarChartStats
     ) -> BarChartCardContext:
         context = super().get_context_data(period, stats)
 
@@ -439,12 +434,14 @@ def get_dashboard_context(
         dashboard_entries: the cards in the dashboard
         refresh: whether to show the button clearing the cached stats of every card
     """
-    period = get_period(request.GET)
+    try:
+        period = DashboardPeriod(request.GET.get("period"))
+    except ValueError:
+        period = DEFAULT_DASHBOARD_PERIOD
 
     return {
         "dashboard_period": period,
-        "dashboard_period_title": DASHBOARD_PERIODS[period]["title"],
-        "dashboard_periods": DASHBOARD_PERIODS,
+        "dashboard_periods": list(DashboardPeriod),
         "dashboard_entries": dashboard_entries,
         "refresh": refresh,
     }

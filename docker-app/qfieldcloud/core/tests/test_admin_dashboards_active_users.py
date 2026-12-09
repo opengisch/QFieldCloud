@@ -1,16 +1,16 @@
 from datetime import timedelta
 
-from django.http import QueryDict
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 from django.utils import timezone
 
 from qfieldcloud.authentication.models import AuthToken
-from qfieldcloud.core.admin_dashboards.base import card_registry
+from qfieldcloud.core.admin_dashboards.base import card_registry, get_dashboard_context
 from qfieldcloud.core.admin_dashboards.cards import (
     ActiveSignInsByClientTypeCard,
     ActiveSignInsCard,
+    StorageCard,
 )
-from qfieldcloud.core.admin_dashboards.periods_utils import get_period
+from qfieldcloud.core.admin_dashboards.enums import DashboardPeriod
 from qfieldcloud.core.models import Organization, Person
 from qfieldcloud.core.tests.utils import setup_subscription_plans
 
@@ -77,7 +77,7 @@ class QfcTestCase(TestCase):
         staff_user = create_person("staff_user", is_staff=True)
         set_last_login(staff_user, days_ago=1)
 
-        stats = ActiveSignInsCard().compute_stats("30d")
+        stats = ActiveSignInsCard().compute_stats(DashboardPeriod.LAST_30_DAYS)
 
         with self.subTest(
             "Test that the 'total' counts each active person once and skips 'outdated', 'deactivated', 'worker-only' and 'organization' accounts"
@@ -100,14 +100,14 @@ class QfcTestCase(TestCase):
 
     def test_active_users_card_serves_cached_stats_until_cleared(self):
         set_last_login(create_person("user1"), days_ago=1)
-        ActiveSignInsCard().get_stats("30d")
+        ActiveSignInsCard().get_stats(DashboardPeriod.LAST_30_DAYS)
         set_last_login(create_person("user2"), days_ago=1)
 
         with self.subTest(
             "Test the next read returns the cached stats without querying"
         ):
             with self.assertNumQueries(0):
-                stats = ActiveSignInsCard().get_stats("30d")
+                stats = ActiveSignInsCard().get_stats(DashboardPeriod.LAST_30_DAYS)
 
             self.assertEqual(stats["total"], 1)
 
@@ -115,7 +115,9 @@ class QfcTestCase(TestCase):
             "Test the by client type card reads the same cached stats without querying"
         ):
             with self.assertNumQueries(0):
-                stats = ActiveSignInsByClientTypeCard().get_stats("30d")
+                stats = ActiveSignInsByClientTypeCard().get_stats(
+                    DashboardPeriod.LAST_30_DAYS
+                )
 
             self.assertEqual(stats["total"], 1)
 
@@ -124,11 +126,45 @@ class QfcTestCase(TestCase):
         ):
             card_registry.clear_cache()
 
-            self.assertEqual(ActiveSignInsCard().get_stats("30d")["total"], 2)
+            self.assertEqual(
+                ActiveSignInsCard().get_stats(DashboardPeriod.LAST_30_DAYS)["total"], 2
+            )
 
-    def test_active_users_card_rejects_stats_without_a_period(self):
-        with self.assertRaises(ValueError):
-            ActiveSignInsCard().compute_stats()
+    def test_card_cache_key_depends_on_the_period_only_when_the_card_uses_it(self):
+        self.assertNotEqual(
+            ActiveSignInsCard.get_cache_key(DashboardPeriod.LAST_7_DAYS),
+            ActiveSignInsCard.get_cache_key(DashboardPeriod.LAST_30_DAYS),
+        )
+        self.assertEqual(
+            {StorageCard.get_cache_key(period) for period in DashboardPeriod},
+            {StorageCard.get_cache_key(DashboardPeriod.LAST_30_DAYS)},
+        )
 
-    def test_get_period_falls_back_to_30_days_for_an_unknown_period(self):
-        self.assertEqual(get_period(QueryDict("period=365d")), "30d")
+    def test_dashboard_context_uses_the_period_parameter(self):
+        request = RequestFactory().get("/", {"period": "7d"})
+
+        context = get_dashboard_context(request, [])
+
+        self.assertEqual(context["dashboard_period"], DashboardPeriod.LAST_7_DAYS)
+
+    def test_dashboard_context_falls_back_to_30_days(self):
+        with self.subTest("Test an unknown period falls back to 30 days"):
+            request = RequestFactory().get("/", {"period": "666d"})
+
+            context = get_dashboard_context(request, [])
+
+            self.assertEqual(context["dashboard_period"], DashboardPeriod.LAST_30_DAYS)
+
+        with self.subTest("Test an empty period falls back to 30 days"):
+            request = RequestFactory().get("/", {"period": ""})
+
+            context = get_dashboard_context(request, [])
+
+            self.assertEqual(context["dashboard_period"], DashboardPeriod.LAST_30_DAYS)
+
+        with self.subTest("Test a missing period falls back to 30 days"):
+            request = RequestFactory().get("/", {})
+
+            context = get_dashboard_context(request, [])
+
+            self.assertEqual(context["dashboard_period"], DashboardPeriod.LAST_30_DAYS)

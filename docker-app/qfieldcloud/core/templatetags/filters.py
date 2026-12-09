@@ -5,7 +5,7 @@ from django.utils.safestring import SafeString
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 from qfieldcloud.core.admin_dashboards.base import DashboardEntry
-from qfieldcloud.core.admin_dashboards.periods_utils import get_valid_period_str
+from qfieldcloud.core.admin_dashboards.enums import DashboardPeriod
 
 register = template.Library()
 
@@ -84,8 +84,9 @@ def smooth_timedelta(timedeltaobj):
 
 
 @register.simple_tag
-def render_dashboard_entry(dashboard_entry: DashboardEntry, period: str) -> SafeString:
+def render_dashboard_entry(
+    dashboard_entry: DashboardEntry, period: DashboardPeriod
+) -> SafeString:
     card = dashboard_entry.card()
-    period = get_valid_period_str(period)
 
     return card.render(period)

@@ -4,6 +4,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from qfieldcloud.core.admin_dashboards.cards import NewJobsCard, NewProjectsCard
+from qfieldcloud.core.admin_dashboards.enums import DashboardPeriod
 from qfieldcloud.core.models import Job, Person, ProcessProjectfileJob
 from qfieldcloud.core.tests.utils import setup_subscription_plans
 from qfieldcloud.project.models import Project
@@ -44,7 +45,7 @@ class QfcTestCase(TestCase):
         create_project("today2", self.owner, get_noon_days_ago(0))
         create_project("first_day", self.owner, get_noon_days_ago(6))
 
-        stats = NewProjectsCard().compute_stats("7d")
+        stats = NewProjectsCard().compute_stats(DashboardPeriod.LAST_7_DAYS)
 
         self.assertEqual(
             stats["counts_by_series"]["new_projects"], [1, 0, 0, 0, 0, 0, 2]
@@ -53,7 +54,7 @@ class QfcTestCase(TestCase):
     def test_new_projects_card_counts_projects_per_hour_for_a_day(self):
         create_project("last_hour", self.owner, timezone.now() - timedelta(hours=1))
 
-        stats = NewProjectsCard().compute_stats("24h")
+        stats = NewProjectsCard().compute_stats(DashboardPeriod.LAST_24_HOURS)
         counts = stats["counts_by_series"]["new_projects"]
 
         with self.subTest("Test a day has a bar per hour"):
@@ -69,7 +70,7 @@ class QfcTestCase(TestCase):
         create_job(Job.Type.PACKAGE, project, days_ago=0)
         create_job(Job.Type.PROCESS_PROJECTFILE, project, days_ago=2)
 
-        stats = NewJobsCard().compute_stats("7d")
+        stats = NewJobsCard().compute_stats(DashboardPeriod.LAST_7_DAYS)
 
         self.assertEqual(
             stats["counts_by_series"],
