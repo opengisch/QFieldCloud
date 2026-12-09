@@ -63,9 +63,9 @@ def set_project_tags(project: Project, raw_names: Iterable[str]) -> None:
     """Set the project's tags to exactly the given names.
 
     The tag names are cleaned first, see `clean_tag_names()`. Then each name
-    is resolved to either a system tag or the project owner's tag, if missing
+    is resolved to either a public tag or the project owner's tag, if missing
     it is created. Tags removed from the project are deleted unless another
-    project still uses them. System tags are never deleted.
+    project still uses them. Public tags are never deleted.
 
     Raises:
         TagNameTooLongError: a name is too long, see `clean_tag_names()`.
@@ -106,15 +106,15 @@ def set_project_tags(project: Project, raw_names: Iterable[str]) -> None:
 def _get_or_create_tag(owner: User, name: str) -> Tag:
     """Return the tag to attach for a given tag `name`, ignoring case.
 
-    Checking the system tags first stops users from creating a private tag with a
-    system tag's name. For example typing `Archived` attaches the `archived` system tag.
-    If a system tag with that name doesn't exist, it's attached to the owner's own tag
+    Checking the public tags first stops users from creating a private tag with a
+    public tag's name. For example typing `Archived` attaches the `archived` public tag.
+    If a public tag with that name doesn't exist, it's attached to the owner's own tag
     with that name or a new one is created if missing.
     """
-    system_tag = Tag.objects.system().filter(name__iexact=name).first()
+    public_tag = Tag.objects.public().filter(name__iexact=name).first()
 
-    if system_tag is not None:
-        return system_tag
+    if public_tag is not None:
+        return public_tag
 
     tag, _created = Tag.objects.get_or_create(
         owner=owner,

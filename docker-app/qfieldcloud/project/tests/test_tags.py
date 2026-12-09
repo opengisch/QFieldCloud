@@ -58,20 +58,20 @@ class QfcTestCase(APITestCase):
             self.assertEqual(Tag.objects.filter(name__iexact="survey").count(), 2)
 
         with self.subTest(
-            "Test the database rejects a second system tag with the same name in another case"
+            "Test the database rejects a second public tag with the same name in another case"
         ):
             with self.assertRaises(IntegrityError), transaction.atomic():
                 Tag.objects.create(owner=None, name="APPROVED")
 
-    def test_tag_clean_accepts_system_tags_and_rejects_reserved_names(self):
+    def test_tag_clean_accepts_public_tags_and_rejects_reserved_names(self):
         with self.subTest("Test clean accepts a tag without an owner"):
             Tag(owner=None, name="pinned").clean()
 
-        with self.subTest("Test clean rejects a private tag named like a system tag"):
+        with self.subTest("Test clean rejects a private tag named like a public tag"):
             with self.assertRaises(ValidationError) as cm:
                 Tag(owner=self.user1, name="Approved").clean()
 
-            self.assertEqual(cm.exception.code, "system_tag_name_reserved")
+            self.assertEqual(cm.exception.code, "public_tag_name_reserved")
 
     def test_clean_tag_names(self):
         with self.subTest(
@@ -141,7 +141,7 @@ class QfcTestCase(APITestCase):
         self.assertNotEqual(project_tag, other_owner_tag)
         self.assertEqual(project_tag.owner, self.user1)
 
-    def test_set_project_tags_attaches_the_system_tag_for_its_name_in_any_case(self):
+    def test_set_project_tags_attaches_the_public_tag_for_its_name_in_any_case(self):
         set_project_tags(self.project1, ["Approved"])
 
         self.assertEqual(list(self.project1.tags.all()), [self.approved_tag])
@@ -155,7 +155,7 @@ class QfcTestCase(APITestCase):
             self.assertEqual(self._tag_names(self.project1), ["a", "approved"])
 
         with self.subTest(
-            "Test the limit counts system tags, rejects one tag too many and keeps the previous tags"
+            "Test the limit counts public tags, rejects one tag too many and keeps the previous tags"
         ):
             with self.assertRaises(TagLimitExceededError):
                 set_project_tags(self.project1, ["a", "b", "approved"])
@@ -190,7 +190,7 @@ class QfcTestCase(APITestCase):
         self.project1.owner = self.user2
         self.project1.save()
 
-        with self.subTest("Test the project keeps its system tags private tags"):
+        with self.subTest("Test the project keeps its public tags private tags"):
             self.assertEqual(
                 list(self.project1.tags.values_list("name", "owner__username")),
                 [("approved", None), ("Only_Here", "user2"), ("shared", "user2")],
@@ -422,7 +422,7 @@ class QfcTestCase(APITestCase):
         user1_url = "/api/v1/users/user1/tags/"
         org_url = "/api/v1/users/org1/tags/"
 
-        with self.subTest("Test a person gets the system tags and their own tags"):
+        with self.subTest("Test a person gets the public tags and their own tags"):
             self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
             response = self.client.get(user1_url)
 
@@ -461,7 +461,7 @@ class QfcTestCase(APITestCase):
             self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
         with self.subTest(
-            "Test the organization owner gets the system tags and the organization's tags"
+            "Test the organization owner gets the public tags and the organization's tags"
         ):
             self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
             response = self.client.get(org_url)

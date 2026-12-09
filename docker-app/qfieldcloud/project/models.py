@@ -91,8 +91,8 @@ def collapse_whitespace(raw_name: str) -> str:
 
 
 class TagQuerySet(models.QuerySet):
-    def system(self) -> TagQuerySet:
-        """Tags without an owner are system tags that are available to every project."""
+    def public(self) -> TagQuerySet:
+        """Tags without an owner are public tags that are available to every project."""
         return self.filter(owner__isnull=True)
 
     def private(self) -> TagQuerySet:
@@ -100,7 +100,7 @@ class TagQuerySet(models.QuerySet):
         return self.filter(owner__isnull=False)
 
     def available_for(self, owner_id: int | Subquery) -> TagQuerySet:
-        """The tags a project may use, includes the system tags and the owner's own(private) tags."""
+        """The tags a project may use, includes the public tags and the owner's own(private) tags."""
         return self.filter(Q(owner__isnull=True) | Q(owner_id=owner_id))
 
     def unused(self) -> TagQuerySet:
@@ -120,7 +120,7 @@ class TagQuerySet(models.QuerySet):
 class Tag(models.Model):
     """A tag that can be attached to projects.
 
-    A tag is either a system tag (`owner` is null, available to every project)
+    A tag is either a public tag (`owner` is null, available to every project)
     or a private tag of the Person or Organization owning the project.
     """
 
@@ -140,13 +140,13 @@ class Tag(models.Model):
         blank=True,
         limit_choices_to=models.Q(type__in=[User.Type.PERSON, User.Type.ORGANIZATION]),
         help_text=_(
-            "The Person or Organization whose projects can use this tag. Empty for a system tag."
+            "The Person or Organization whose projects can use this tag. Empty for a public tag."
         ),
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
 
-    # The Person or Organization id that owns the tag, `None` for a system tag.
+    # The Person or Organization id that owns the tag, `None` for a public tag.
     owner_id: int | None
 
     projects: models.Manager[Project]
@@ -165,11 +165,11 @@ class Tag(models.Model):
             models.UniqueConstraint(
                 Upper("name"),
                 condition=Q(owner__isnull=True),
-                name="project_tag_system_name_uniq",
+                name="project_tag_public_name_uniq",
                 violation_error_message=_(
-                    "System tag with the same name already exists."
+                    "Public tag with the same name already exists."
                 ),
-                violation_error_code="system_tag_name_exists",
+                violation_error_code="public_tag_name_exists",
             ),
         ]
 
@@ -177,30 +177,30 @@ class Tag(models.Model):
         return self.name
 
     @property
-    def is_system(self) -> bool:
+    def is_public(self) -> bool:
         return self.owner_id is None
 
     def clean(self) -> None:
         """Validate a tag added by hand, e.g. through the admin.
 
-        A system tag with the same name as another system tag is rejected by the
-        `project_tag_system_name_uniq` constraint.
+        A public tag with the same name as another public tag is rejected by the
+        `project_tag_public_name_uniq` constraint.
         """
         super().clean()
 
         self.name = collapse_whitespace(self.name)
 
-        if self.is_system:
+        if self.is_public:
             return
 
-        system_tags_with_same_name = Tag.objects.system().filter(  # type: ignore[attr-defined]
+        public_tags_with_same_name = Tag.objects.public().filter(  # type: ignore[attr-defined]
             name__iexact=self.name
         )
 
-        if system_tags_with_same_name.exists():
+        if public_tags_with_same_name.exists():
             raise ValidationError(
-                _("The name `{}` is reserved for a system tag.").format(self.name),
-                code="system_tag_name_reserved",
+                _("The name `{}` is reserved for a public tag.").format(self.name),
+                code="public_tag_name_reserved",
             )
 
 
@@ -532,7 +532,7 @@ class Project(models.Model):
         ),
     )
 
-    # System tags plus tags from the project owner's pool. Change them with
+    # Public tags plus tags from the project owner's pool. Change them with
     # `qfieldcloud.project.utils.tags_utils.set_project_tags()`, not `tags.set()`.
     # It enforces the tag limit and deletes tags that are no longer used by any project.
     tags = TagField(related_name="projects")
@@ -1368,7 +1368,7 @@ class Project(models.Model):
     def detach_private_tags(self) -> None:
         """Remove the private tags from the project and delete the rest of the tags that no other project uses.
 
-        System tags stay on the project.
+        Public tags stay on the project.
         """
         private_tag_ids = set(self.tags.private().values_list("pk", flat=True))  # type: ignore[attr-defined]
 
@@ -1381,7 +1381,7 @@ class Project(models.Model):
         The project keeps the same tag names. The private tags are detached first,
         which deletes the old owner's tags that no other project uses. Then
         `set_project_tags()` finds or creates each name in the new owner's pool.
-        System tags stay.
+        Public tags stay.
         """
         from qfieldcloud.project.utils.tags_utils import set_project_tags
 

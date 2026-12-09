@@ -489,7 +489,7 @@ class ProjectForm(ModelForm):
     def _init_tag_names_field(self) -> None:
         """Select the project's tags and offer the tags the project can use.
 
-        If the project is new, it is only offered the system tags.
+        If the project is new, it is only offered the public tags.
         """
         tag_names_field = cast("forms.MultipleChoiceField", self.fields["tag_names"])
 
@@ -499,7 +499,7 @@ class ProjectForm(ModelForm):
                 self.instance.tags.values_list("name", flat=True)
             )
         else:
-            available_tags = Tag.objects.system()
+            available_tags = Tag.objects.public()
 
         choices = {}
 
@@ -745,12 +745,12 @@ class ProjectAdmin(QFieldCloudModelAdmin):
 
 
 class TagKindFilter(RadioFilter):
-    """Filter tags by kind: system tags, or private tags by owner type."""
+    """Filter tags by kind: public tags, or private tags by owner type."""
 
     title = _("kind")
     parameter_name = "kind"
 
-    SYSTEM = "system"
+    PUBLIC = "public"
     PERSON = "person"
     ORGANIZATION = "organization"
 
@@ -761,7 +761,7 @@ class TagKindFilter(RadioFilter):
 
     def lookups(self, request, model_admin):
         return [
-            (self.SYSTEM, _("System")),
+            (self.PUBLIC, _("Public")),
             (self.PERSON, _("Person")),
             (self.ORGANIZATION, _("Organization")),
         ]
@@ -769,8 +769,8 @@ class TagKindFilter(RadioFilter):
     def queryset(self, request, queryset):
         value = self.value()
 
-        if value == self.SYSTEM:
-            return queryset.system()
+        if value == self.PUBLIC:
+            return queryset.public()
 
         if value in self.OWNER_TYPES:
             return queryset.filter(owner__type=self.OWNER_TYPES[value])
@@ -808,15 +808,15 @@ class TagAdmin(QFieldCloudModelAdmin):
     def projects_count(self, instance: Tag) -> int:
         return instance.projects_count  # type: ignore[attr-defined]
 
-    # System tags first, they have no owner.
+    # Public tags first, they have no owner.
     @display(
         description=_("Kind"),
         ordering=F("owner").asc(nulls_first=True),
-        label={TagKindFilter.SYSTEM: "info", "private": "default"},
+        label={TagKindFilter.PUBLIC: "info", "private": "default"},
     )
     def kind(self, instance: Tag) -> "tuple[str, StrOrPromise]":
-        if instance.is_system:
-            return TagKindFilter.SYSTEM, _("System")
+        if instance.is_public:
+            return TagKindFilter.PUBLIC, _("Public")
 
         return "private", _("Private")
 
