@@ -1,5 +1,6 @@
 import logging
 
+from django.db.models import Count
 from django.db.models.signals import post_save, pre_delete
 from django.dispatch import receiver
 
@@ -21,21 +22,12 @@ def prune_private_tags_before_project_delete(sender, instance, **kwargs):
 
     Runs in the same transaction as the project delete, so a failed delete keeps the tags.
     """
-    project_tag_links = Project.tags.through.objects
-    tag_ids_on_project = project_tag_links.filter(project_id=instance.pk).values(
-        "tag_id"
-    )
-    tag_ids_on_other_projects = project_tag_links.exclude(
-        project_id=instance.pk,
-    ).values("tag_id")
-
     tags_to_delete_qs = (
-        Tag.objects.private()
-        .filter(  # type: ignore[attr-defined]
-            pk__in=tag_ids_on_project,
-        )
-        .exclude(
-            pk__in=tag_ids_on_other_projects,
+        Tag.objects.private()  # type: ignore[attr-defined]
+        .annotate(projects_count=Count("projects"))
+        .filter(
+            projects=instance,
+            projects_count=1,
         )
     )
 
