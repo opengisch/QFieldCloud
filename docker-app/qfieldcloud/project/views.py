@@ -427,7 +427,7 @@ class ListUserTagsViewPermissions(permissions.BasePermission):
 @extend_schema_view(
     get=extend_schema(
         description=(
-            "Lists tags that the account's projects can use like system and private tags. "
+            "Lists tags that the account's projects can use like public and private tags. "
             "They are sorted by name, ignoring case, and at most `AVAILABLE_TAGS_LIMIT` are returned."
         ),
         parameters=[UserTagsRequestSerializer],

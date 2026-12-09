@@ -40,7 +40,7 @@ class Migration(migrations.Migration):
                     "owner",
                     models.ForeignKey(
                         blank=True,
-                        help_text="The Person or Organization whose projects can use this tag. Empty for a system tag.",
+                        help_text="The Person or Organization whose projects can use this tag. Empty for a public tag.",
                         limit_choices_to=models.Q(("type__in", [1, 2])),
                         null=True,
                         on_delete=django.db.models.deletion.CASCADE,
@@ -74,9 +74,9 @@ class Migration(migrations.Migration):
             constraint=models.UniqueConstraint(
                 django.db.models.functions.text.Upper("name"),
                 condition=models.Q(("owner__isnull", True)),
-                name="project_tag_system_name_uniq",
-                violation_error_code="system_tag_name_exists",
-                violation_error_message="System tag with the same name already exists.",
+                name="project_tag_public_name_uniq",
+                violation_error_code="public_tag_name_exists",
+                violation_error_message="Public tag with the same name already exists.",
             ),
         ),
     ]
