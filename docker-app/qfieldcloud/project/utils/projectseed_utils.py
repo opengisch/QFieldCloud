@@ -6,7 +6,7 @@ from django.core.files.uploadedfile import UploadedFile
 from django.utils.translation import gettext as _
 from qfieldcloud.core.models import BasemapProvider, BasemapStyle
 
-OSM_URL = "https://tile.openstreetmap.org/%7Bz%7D/%7Bx%7D/%7By%7D.png"
+OSM_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 
 DEFAULT_PROJECT_EXTENT = (-180, -90, 180, 90)
 

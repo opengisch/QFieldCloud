@@ -5,6 +5,7 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict, cast
+from urllib.parse import quote
 from uuid import UUID
 
 from convert2qgis.errors import Convert2QgisBaseError
@@ -443,7 +444,7 @@ def extract_layer_data(the_qgis_file_name: str | Path) -> dict:
 def create_basemap_layer(basemap_config: BasemapConfig) -> QgsRasterLayer | None:
     if basemap_config["provider"] == "xyzvectortiles":
         # Vector tile style URL
-        source = f"type=xyz&styleUrl={basemap_config['url']}"
+        source = f"type=xyz&styleUrl={quote(basemap_config['url'], safe='/:')}"
         source = QgsVectorTileUtils.updateUriSources(source)
         layer = QgsVectorTileLayer(
             source,
@@ -462,7 +463,7 @@ def create_basemap_layer(basemap_config: BasemapConfig) -> QgsRasterLayer | None
         return None
 
     layer = QgsRasterLayer(
-        f"type=xyz&tilePixelRatio=1&url={basemap_config['url']}&zmax=19&zmin=0&crs=EPSG3857",
+        f"type=xyz&tilePixelRatio=1&url={quote(basemap_config['url'], safe='/:')}&zmax=19&zmin=0&crs=EPSG3857",
         basemap_config["name"],
         "wms",
     )
