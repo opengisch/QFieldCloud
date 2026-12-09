@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from django import forms
 from django.contrib import admin
@@ -13,7 +13,7 @@ from django.utils.translation import gettext_lazy as _
 from unfold.contrib.filters.admin import RadioFilter
 from unfold.decorators import action, display
 from unfold.sections import TableSection
-from unfold.widgets import SELECT_CLASSES
+from unfold.widgets import SELECT_CLASSES, UnfoldAdminSelect2Widget
 
 if TYPE_CHECKING:
     from django_stubs_ext import StrOrPromise
@@ -29,6 +29,7 @@ from qfieldcloud.core.admin import (
     redirect_to_add_secret,
     redirect_to_changelist,
 )
+from qfieldcloud.core.exceptions import TagLimitExceededError, TagNameTooLongError
 from qfieldcloud.core.models import ProcessProjectfileJob, ProjectCollaborator, User
 from qfieldcloud.core.utils import get_file_storage_choices
 from qfieldcloud.core.utils2 import jobs
@@ -44,6 +45,15 @@ from qfieldcloud.project.models import (
     QgisProject,
     Tag,
 )
+from qfieldcloud.project.utils.tags_utils import (
+    check_tag_limit,
+    clean_tag_names,
+    set_project_tags,
+)
+
+
+class TagNamesWidget(UnfoldAdminSelect2Widget, forms.SelectMultiple):
+    """Unfold's `select2` with multi-select support."""
 
 
 class ProjectFilesWidget(widgets.Input):
@@ -427,6 +437,13 @@ class ProjectForm(ModelForm):
     project_files = fields.CharField(
         disabled=True, required=False, widget=ProjectFilesWidget
     )
+    tag_names = forms.MultipleChoiceField(
+        label=_("Tags"),
+        required=False,
+        # `data-tags` lets select2 add names that aren't in the options.
+        widget=TagNamesWidget(attrs={"data-tags": "true"}),
+        help_text=_("Select a tag or type a new one."),
+    )
 
     class Meta:
         model = Project
@@ -434,6 +451,8 @@ class ProjectForm(ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+
+        self._init_tag_names_field()
 
         self.fields["file_storage"] = forms.ChoiceField(
             choices=get_file_storage_choices(), required=True
@@ -466,6 +485,42 @@ class ProjectForm(ModelForm):
             )
 
         return value
+
+    def _init_tag_names_field(self) -> None:
+        """Select the project's tags and offer the tags the project can use.
+
+        If the project is new, it is only offered the system tags.
+        """
+        tag_names_field = cast("forms.MultipleChoiceField", self.fields["tag_names"])
+
+        if self.instance.pk:
+            available_tags = Tag.objects.available_for(self.instance.owner_id)
+            self.initial["tag_names"] = list(
+                self.instance.tags.values_list("name", flat=True)
+            )
+        else:
+            available_tags = Tag.objects.system()
+
+        choices = {}
+
+        for name in available_tags.values_list("name", flat=True):
+            choices[name] = name
+
+        # New tags typed in the select aren't available tags yet. Adding them makes them
+        # valid choices, and keeps them selected when the form shows errors.
+        for name in self["tag_names"].data:
+            choices[name] = name
+
+        tag_names_field.choices = choices
+
+    def clean_tag_names(self) -> list[str]:
+        try:
+            tag_names = clean_tag_names(self.cleaned_data["tag_names"])
+            check_tag_limit(tag_names)
+        except (TagNameTooLongError, TagLimitExceededError) as err:
+            raise ValidationError(err.detail, code=err.code)
+
+        return tag_names
 
     def clean(self):
         cleaned_data = super().clean()
@@ -511,6 +566,7 @@ class ProjectAdmin(QFieldCloudModelAdmin):
         "project_type",
         "name",
         "description",
+        "tag_names",
         "is_public",
         "public_collaborator_role",
         "owner",
@@ -624,6 +680,12 @@ class ProjectAdmin(QFieldCloudModelAdmin):
                 form_obj.instance.updated_by = request.user
 
         super().save_formset(request, form, formset, change)
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+
+        # Set the project tags after the project and its related objects are saved.
+        set_project_tags(form.instance, form.cleaned_data["tag_names"])
 
     def has_add_secret_permission(
         self, request: HttpRequest, object_id: str | None = None
