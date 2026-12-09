@@ -102,16 +102,15 @@ class QfcTestCase(TransactionTestCase):
 
     def test_tag_admin_add_view(self):
         self.client.force_login(self.superuser)
+        resp = self.client.post(
+            reverse("admin:project_tag_add"),
+            {
+                "name": "  Field   Survey  ",
+                "owner": "",
+            },
+        )
 
-        with self.subTest(
-            "Test the admin stores a tag name with its whitespace collapsed"
-        ):
-            resp = self.client.post(
-                reverse("admin:project_tag_add"),
-                {"name": "  Field   Survey  ", "owner": ""},
-            )
-
-            self.assertEqual(resp.status_code, 302)
-            self.assertEqual(
-                list(Tag.objects.values_list("name", flat=True)), ["Field Survey"]
-            )
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(
+            list(Tag.objects.values_list("name", flat=True)), ["Field Survey"]
+        )

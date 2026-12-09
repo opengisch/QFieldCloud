@@ -749,6 +749,9 @@ QFIELDCLOUD_API_DEFAULT_PAGE_LIMIT = 50
 # Max number of users returned by the `/api/v1/users/` list endpoint.
 USER_LIST_LIMIT = 20
 
+# Max number of tag names returned by the `/api/v1/projects/{projectid}/tags/available/` endpoint.
+AVAILABLE_TAGS_LIMIT = 20
+
 APPLY_DELTAS_LIMIT = 1000
 
 # The value of the "source" key in each logger entry.

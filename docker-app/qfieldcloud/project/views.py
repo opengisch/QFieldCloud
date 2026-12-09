@@ -1,6 +1,7 @@
 from pathlib import Path
 from uuid import UUID
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -347,9 +348,6 @@ class ProjectViewSet(viewsets.ModelViewSet):
 
         return super().destroy(request, projectid)
 
-    # Number of tag names `available_tags` returns at most, enough for an autocomplete.
-    AVAILABLE_TAGS_LIMIT = 20
-
     @action(detail=True, methods=["get"], url_path="tags/available")
     def available_tags(self, request: Request, projectid: UUID) -> Response:
         request_serializer = AvailableTagsRequestSerializer(data=request.query_params)
@@ -363,7 +361,7 @@ class ProjectViewSet(viewsets.ModelViewSet):
             tags = tags.filter(name__icontains=query)
 
         tag_names = list(
-            tags.values_list("name", flat=True)[: self.AVAILABLE_TAGS_LIMIT]
+            tags.values_list("name", flat=True)[: settings.AVAILABLE_TAGS_LIMIT]
         )
 
         return Response(tag_names)
