@@ -60,6 +60,7 @@ class XlsformConfigDict(TypedDict):
 
 
 class BasemapConfig(TypedDict):
+    provider: str
     url: str
     name: str
     style: str
@@ -440,7 +441,7 @@ def extract_layer_data(the_qgis_file_name: str | Path) -> dict:
 
 
 def create_basemap_layer(basemap_config: BasemapConfig) -> QgsRasterLayer | None:
-    if basemap_config["url"].find(".json") or basemap_config["url"].find("/style"):
+    if basemap_config["provider"] == "xyzvectortiles":
         # Vector tile style URL
         source = f"type=xyz&styleUrl={basemap_config['url']}"
         source = QgsVectorTileUtils.updateUriSources(source)
@@ -452,7 +453,13 @@ def create_basemap_layer(basemap_config: BasemapConfig) -> QgsRasterLayer | None
         error = ""
         warnings = []
         (ok, layers) = layer.loadDefaultStyleAndSubLayers(error, warnings)
-        return layer
+        if layer.isValid():
+            return layer
+
+        return None
+
+    if basemap_config["provider"] != "wms":
+        return None
 
     layer = QgsRasterLayer(
         f"type=xyz&tilePixelRatio=1&url={basemap_config['url']}&zmax=19&zmin=0&crs=EPSG3857",

@@ -12,6 +12,7 @@ DEFAULT_PROJECT_EXTENT = (-180, -90, 180, 90)
 
 
 class BasemapConfig(TypedDict):
+    provider: str
     url: str
     style: str
     name: str
@@ -101,6 +102,7 @@ def build_basemap_config(
         return []
 
     if basemap_provider == BasemapProvider.OSM:
+        provider = "wms"
         basemap_url = OSM_URL
 
         if basemap_style == BasemapStyle.STANDARD:
@@ -113,10 +115,21 @@ def build_basemap_config(
             raise ValueError(
                 _(f'Basemap style "{basemap_style}" is not supported for OSM.')
             )
-    elif basemap_provider == BasemapProvider.CUSTOM:
+    elif basemap_provider == BasemapProvider.CUSTOM_RASTER:
+        provider = "wms"
         if not basemap_url:
             raise ValueError(
-                _("basemap_url is required when basemap_provider is 'custom'.")
+                _("basemap_url is required when basemap_provider is 'custom_raster'.")
+            )
+
+        name = "Basemap"
+    elif basemap_provider == BasemapProvider.CUSTOM_VECTOR_TILES:
+        provider = "xyzvectortiles"
+        if not basemap_url:
+            raise ValueError(
+                _(
+                    "basemap_url is required when basemap_provider is 'custom_vector_tiles'."
+                )
             )
 
         name = "Basemap"
@@ -125,6 +138,7 @@ def build_basemap_config(
 
     return [
         {
+            "provider": provider,
             "url": basemap_url,
             "style": basemap_style,
             "name": name,

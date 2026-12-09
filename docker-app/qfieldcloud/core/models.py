@@ -50,7 +50,8 @@ logger = logging.getLogger(__name__)
 class BasemapProvider(models.TextChoices):
     NONE = "none", _("No basemap")
     OSM = "osm", _("OpenStreetMap")
-    CUSTOM = "custom", _("Custom basemap URL")
+    CUSTOM_RASTER = "custom_raster", _("Custom XYZ raster URL")
+    CUSTOM_VECTOR_TILES = "custom_vector_tiles", _("Custom vector tiles style URL")
 
 
 class BasemapStyle(models.TextChoices):
