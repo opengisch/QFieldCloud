@@ -258,16 +258,23 @@ class QfcTestCase(APITestCase):
     def test_api_sets_and_returns_tags(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        with self.subTest("Test `PATCH` replaces the tags and returns their names"):
+        with self.subTest("Test `PATCH` replaces the tags and returns them"):
             response = self.client.patch(
                 f"/api/v1/projects/{self.project1.id}/",
-                {"tags": ["Survey", " field  work ", "Approved"]},
+                {
+                    "tags": [
+                        {"name": "Survey"},
+                        {"name": " field  work "},
+                        {"name": "Approved"},
+                    ]
+                },
                 format="json",
             )
 
             self.assertEqual(response.status_code, status.HTTP_200_OK)
             self.assertEqual(
-                response.json()["tags"], ["approved", "field work", "Survey"]
+                response.json()["tags"],
+                [{"name": "approved"}, {"name": "field work"}, {"name": "Survey"}],
             )
 
         with self.subTest("Test the project list returns the tags"):
@@ -275,7 +282,8 @@ class QfcTestCase(APITestCase):
 
             self.assertEqual(response.status_code, status.HTTP_200_OK)
             self.assertEqual(
-                response.json()[0]["tags"], ["approved", "field work", "Survey"]
+                response.json()[0]["tags"],
+                [{"name": "approved"}, {"name": "field work"}, {"name": "Survey"}],
             )
 
     def test_api_creates_project_with_tags(self):
@@ -283,12 +291,12 @@ class QfcTestCase(APITestCase):
 
         response = self.client.post(
             "/api/v1/projects/",
-            {"name": "tagged_project", "tags": ["survey"]},
+            {"name": "tagged_project", "tags": [{"name": "survey"}]},
             format="json",
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(response.json()["tags"], ["survey"])
+        self.assertEqual(response.json()["tags"], [{"name": "survey"}])
         self.assertEqual(
             list(Tag.objects.private().values_list("owner__username", flat=True)),
             ["user1"],
@@ -302,7 +310,7 @@ class QfcTestCase(APITestCase):
         ):
             response = self.client.patch(
                 f"/api/v1/projects/{self.project1.id}/",
-                {"tags": ["x" * (TAG_NAME_MAX_LENGTH + 1)]},
+                {"tags": [{"name": "x" * (TAG_NAME_MAX_LENGTH + 1)}]},
                 format="json",
             )
 
@@ -313,7 +321,7 @@ class QfcTestCase(APITestCase):
             with override_config(MAX_TAGS_PER_PROJECT=1):
                 response = self.client.patch(
                     f"/api/v1/projects/{self.project1.id}/",
-                    {"tags": ["a", "b"]},
+                    {"tags": [{"name": "a"}, {"name": "b"}]},
                     format="json",
                 )
 
@@ -325,6 +333,16 @@ class QfcTestCase(APITestCase):
             response = self.client.patch(
                 f"/api/v1/projects/{self.project1.id}/",
                 {"tags": "survey"},
+                format="json",
+            )
+
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertEqual(self._tag_names(self.project1), [])
+
+        with self.subTest("Test the API rejects tags sent as names, not objects"):
+            response = self.client.patch(
+                f"/api/v1/projects/{self.project1.id}/",
+                {"tags": ["survey"]},
                 format="json",
             )
 
@@ -349,7 +367,7 @@ class QfcTestCase(APITestCase):
             self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token2.key)
             response = self.client.patch(
                 f"/api/v1/projects/{self.project1.id}/",
-                {"tags": ["survey"]},
+                {"tags": [{"name": "survey"}]},
                 format="json",
             )
 
@@ -362,7 +380,7 @@ class QfcTestCase(APITestCase):
             self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token3.key)
             response = self.client.patch(
                 f"/api/v1/projects/{self.project1.id}/",
-                {"tags": ["survey"]},
+                {"tags": [{"name": "survey"}]},
                 format="json",
             )
 
@@ -374,136 +392,175 @@ class QfcTestCase(APITestCase):
             response = self.client.get(f"/api/v1/projects/{self.project1.id}/")
 
             self.assertEqual(response.status_code, status.HTTP_200_OK)
-            self.assertEqual(response.json()["tags"], ["survey"])
+            self.assertEqual(response.json()["tags"], [{"name": "survey"}])
 
-    def test_api_available_tags(self):
-        Tag.objects.create(owner=self.user1, name="Survey")
-        Tag.objects.create(owner=self.user1, name="2026")
-        Tag.objects.create(owner=self.user2, name="someone_elses")
-        ProjectCollaborator.objects.create(
-            project=self.project1,
-            collaborator=self.user2,
-            role=ProjectCollaboratorRole.EDITOR,
-        )
-        url = f"/api/v1/projects/{self.project1.id}/tags/available/"
-
-        with self.subTest(
-            "Test the endpoint returns the system tags and the project owner's tags"
-        ):
-            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-            response = self.client.get(url)
-
-            self.assertEqual(response.status_code, status.HTTP_200_OK)
-            self.assertEqual(response.json(), ["2026", "approved", "Survey"])
-
-        with self.subTest("Test `q` filters the names ignoring case"):
-            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-            response = self.client.get(url, {"q": "SUR"})
-
-            self.assertEqual(response.status_code, status.HTTP_200_OK)
-            self.assertEqual(response.json(), ["Survey"])
-
-        with self.subTest(
-            "Test the API rejects a `q` longer than `TAG_NAME_MAX_LENGTH`"
-        ):
-            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-            response = self.client.get(url, {"q": "x" * (TAG_NAME_MAX_LENGTH + 1)})
-
-            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-
-        with self.subTest("Test an editor can't list the available tags"):
-            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token2.key)
-            response = self.client.get(url)
-
-            self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-
-        with self.subTest(
-            "Test the endpoint returns 404 for a project that doesn't exist"
-        ):
-            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-            response = self.client.get(f"/api/v1/projects/{uuid4()}/tags/available/")
-
-            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-
-        with self.subTest("Test the endpoint returns at most 20 names"):
-            # 25 tags from `tag00` to `tag24`, on top of the 3 tags above.
-            for number in range(25):
-                Tag.objects.create(owner=self.user1, name=f"tag{number:02}")
-
-            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-            response = self.client.get(url)
-
-            self.assertEqual(response.status_code, status.HTTP_200_OK)
-            self.assertEqual(len(response.json()), 20)
-            self.assertEqual(
-                response.json()[:4], ["2026", "approved", "Survey", "tag00"]
-            )
-            self.assertEqual(response.json()[-1], "tag16")
-
-    def test_api_returns_every_tag_to_everyone_who_sees_the_project(self):
+    def test_api_account_tags(self):
         organization = Organization.objects.create(
             username="org1", organization_owner=self.user1
         )
         OrganizationMember.objects.create(
             organization=organization,
             member=self.user2,
+            role=OrganizationMember.Roles.CREATOR,
+        )
+        OrganizationMember.objects.create(
+            organization=organization,
+            member=self.user3,
             role=OrganizationMember.Roles.MEMBER,
         )
-        project = Project.objects.create(
-            name="public_project", owner=organization, is_public=True
-        )
+        org_project = Project.objects.create(name="org_project", owner=organization)
+        set_subscription(organization, max_premium_collaborators_per_private_project=-1)
         ProjectCollaborator.objects.create(
-            project=project,
+            project=org_project,
             collaborator=self.user3,
-            role=ProjectCollaboratorRole.READER,
+            role=ProjectCollaboratorRole.ADMIN,
         )
-        set_project_tags(project, ["survey", "approved"])
-        stranger = Person.objects.create_user(username="stranger", password="abc123")
-        stranger_token = AuthToken.objects.get_or_create(user=stranger)[0]
+        Tag.objects.create(owner=self.user1, name="Survey")
+        Tag.objects.create(owner=self.user1, name="2026")
+        Tag.objects.create(owner=self.user2, name="someone_elses")
+        Tag.objects.create(owner=organization, name="org_tag")
+        user1_url = "/api/v1/users/user1/tags/"
+        org_url = "/api/v1/users/org1/tags/"
 
-        def get_detail_tags(token: AuthToken) -> list[str]:
-            self.client.credentials(HTTP_AUTHORIZATION="Token " + token.key)
-            response = self.client.get(f"/api/v1/projects/{project.id}/")
+        with self.subTest("Test a person gets the system tags and their own tags"):
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+            response = self.client.get(user1_url)
+
             self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-            return response.json()["tags"]
-
-        def get_list_tags(token: AuthToken, url: str) -> list[list[str]]:
-            self.client.credentials(HTTP_AUTHORIZATION="Token " + token.key)
-            response = self.client.get(url)
-            self.assertEqual(response.status_code, status.HTTP_200_OK)
-            tags_per_project = []
-
-            for item in response.json():
-                tags_per_project.append(item["tags"])
-
-            return tags_per_project
-
-        list_url = "/api/v1/projects/?include_public=1"
-        public_list_url = "/api/v1/projects/public/"
-
-        with self.subTest("Test the organization owner gets every tag"):
-            self.assertEqual(get_detail_tags(self.token1), ["approved", "survey"])
-
-        with self.subTest("Test a collaborator gets every tag on every endpoint"):
-            self.assertEqual(get_detail_tags(self.token3), ["approved", "survey"])
             self.assertEqual(
-                get_list_tags(self.token3, list_url), [["approved", "survey"]]
+                response.json(),
+                [{"name": "2026"}, {"name": "approved"}, {"name": "Survey"}],
             )
+
+        with self.subTest("Test `q` matches the start of the names, ignoring case"):
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+            response = self.client.get(user1_url, {"q": "SUR"})
+
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.json(), [{"name": "Survey"}])
+
+            response = self.client.get(user1_url, {"q": "vey"})
+
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.json(), [])
+
+        with self.subTest(
+            "Test the API rejects a `q` longer than `TAG_NAME_MAX_LENGTH`"
+        ):
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+            response = self.client.get(
+                user1_url, {"q": "x" * (TAG_NAME_MAX_LENGTH + 1)}
+            )
+
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        with self.subTest("Test another person can't list a person's tags"):
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token2.key)
+            response = self.client.get(user1_url)
+
+            self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        with self.subTest(
+            "Test the organization owner gets the system tags and the organization's tags"
+        ):
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+            response = self.client.get(org_url)
+
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
             self.assertEqual(
-                get_list_tags(self.token3, public_list_url), [["approved", "survey"]]
+                response.json(), [{"name": "approved"}, {"name": "org_tag"}]
+            )
+
+        with self.subTest("Test an organization creator lists the tags"):
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token2.key)
+            response = self.client.get(org_url)
+
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(
+                response.json(), [{"name": "approved"}, {"name": "org_tag"}]
+            )
+
+        with self.subTest("Test a plain organization member can't list the tags"):
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token3.key)
+            response = self.client.get(org_url)
+
+            self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        with self.subTest(
+            "Test a project admin lists the tags with the project's `project_id`"
+        ):
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token3.key)
+            response = self.client.get(org_url, {"project_id": org_project.id})
+
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(
+                response.json(), [{"name": "approved"}, {"name": "org_tag"}]
             )
 
         with self.subTest(
-            "Test a plain organization member without a role gets every tag"
+            "Test the API returns 404 for a `project_id` of another account"
         ):
-            self.assertEqual(get_detail_tags(self.token2), ["approved", "survey"])
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+            response = self.client.get(org_url, {"project_id": self.project1.id})
 
-        with self.subTest("Test a stranger gets every tag on every endpoint"):
-            self.assertEqual(get_detail_tags(stranger_token), ["approved", "survey"])
+            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+        with self.subTest("Test the API returns 404 for an unknown `project_id`"):
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+            response = self.client.get(org_url, {"project_id": uuid4()})
+
+            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+        with self.subTest("Test the API returns 404 for an unknown account"):
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+            response = self.client.get("/api/v1/users/nobody/tags/")
+
+            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+        with self.subTest("Test the API returns at most 20 names"):
+            # 25 tags from `tag00` to `tag24`, on top of the 3 tags above.
+            for number in range(25):
+                Tag.objects.create(owner=self.user1, name=f"tag{number:02}")
+
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+            response = self.client.get(user1_url)
+
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(len(response.json()), 20)
             self.assertEqual(
-                get_list_tags(stranger_token, list_url), [["approved", "survey"]]
+                response.json()[:4],
+                [
+                    {"name": "2026"},
+                    {"name": "approved"},
+                    {"name": "Survey"},
+                    {"name": "tag00"},
+                ],
             )
-            self.assertEqual(
-                get_list_tags(stranger_token, public_list_url), [["approved", "survey"]]
-            )
+            self.assertEqual(response.json()[-1], {"name": "tag16"})
+
+    def test_api_returns_every_tag_to_everyone_who_sees_the_project(self):
+        project = Project.objects.create(
+            name="public_project", owner=self.user1, is_public=True
+        )
+        set_project_tags(project, ["survey", "approved"])
+        expected_tags = [{"name": "approved"}, {"name": "survey"}]
+        # `user2` has no role on the project, it only sees it because it is public.
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token2.key)
+
+        with self.subTest("Test the project detail returns every tag"):
+            response = self.client.get(f"/api/v1/projects/{project.id}/")
+
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.json()["tags"], expected_tags)
+
+        with self.subTest("Test the project list returns every tag"):
+            response = self.client.get("/api/v1/projects/", {"include_public": 1})
+
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.json()[0]["tags"], expected_tags)
+
+        with self.subTest("Test the public project list returns every tag"):
+            response = self.client.get("/api/v1/projects/public/")
+
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.json()[0]["tags"], expected_tags)

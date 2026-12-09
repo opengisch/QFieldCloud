@@ -22,33 +22,29 @@ from qfieldcloud.project.utils.tags_utils import set_project_tags
 from qfieldcloud.subscription.exceptions import QuotaError
 
 
-class TagNamesField(serializers.ListField):
-    """Tags as a list of names.
-
-    `set_project_tags()` checks the length of each name after collapsing its
-    whitespace, and reports it with its own error code.
-
-    Everyone who can see a project gets all of its tags, system and private.
-    """
-
-    child = serializers.CharField(allow_blank=True, trim_whitespace=False)
-
-    def to_representation(self, value: Any) -> list[str]:
-        tag_names = []
-
-        for tag in value.all():
-            tag_names.append(tag.name)
-
-        return tag_names
+class TagSerializer(serializers.Serializer):
+    # `set_project_tags()` cleans and checks the name.
+    name = serializers.CharField(
+        allow_blank=True,
+        help_text="Tag name as typed.",
+    )
 
 
-class AvailableTagsRequestSerializer(serializers.Serializer):
+class UserTagsRequestSerializer(serializers.Serializer):
     q = serializers.CharField(
-        required=False,
         default="",
         allow_blank=True,
         max_length=TAG_NAME_MAX_LENGTH,
-        help_text="Only return the tag names containing this text, ignoring case.",
+        help_text="Only return the tag names starting with this text.",
+    )
+    project_id = serializers.UUIDField(
+        required=False,
+        help_text=(
+            "Send it when editing an existing project. With it, users who can edit "
+            "that project can see the account's tags. Without it, only users who can "
+            "create projects on the account's behalf can. The account can be a user "
+            "or an organization."
+        ),
     )
 
 
@@ -87,13 +83,14 @@ class ProjectSerializer(serializers.ModelSerializer):
         write_only=True,
         help_text="The project to clone from. If provided, the project will be created as a clone of the specified project.",
     )
-    tags = TagNamesField(
+    tags = TagSerializer(
+        many=True,
         required=False,
         help_text=(
-            "The project's tag names. Sending a list replaces all the project's tags. "
-            "A name matches an existing tag ignoring case, and a new name creates a "
-            "tag for the project owner. Everyone who can see the project gets all "
-            "of its tags."
+            "The project's tags. Leave it out to keep them; send a list to replace "
+            "them all. A name that matches an existing tag, ignoring case, uses that "
+            "tag. Any other name creates a new tag in the owner's account. Everyone "
+            "who can see the project sees all of its tags."
         ),
     )
 
@@ -231,6 +228,15 @@ class ProjectSerializer(serializers.ModelSerializer):
                     )
 
         return data
+
+    def validate_tags(self, value: list[dict[str, str]]) -> list[str]:
+        """Turn the validated tags into the list of names `set_project_tags()` takes."""
+        tag_names = []
+
+        for tag_data in value:
+            tag_names.append(tag_data["name"])
+
+        return tag_names
 
     def create(self, validated_data):
         # remove non-model fields before saving

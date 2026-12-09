@@ -74,7 +74,7 @@ def set_project_tags(project: Project, raw_names: Iterable[str]) -> None:
     """
     names = clean_tag_names(raw_names)
 
-    _check_tag_limit(names)
+    check_tag_limit(names)
 
     with transaction.atomic():
         project = (
@@ -125,7 +125,7 @@ def _get_or_create_tag(owner: User, name: str) -> Tag:
     return tag
 
 
-def _check_tag_limit(tags: list[str]) -> None:
+def check_tag_limit(tags: list[str]) -> None:
     """Raise if `tags` is more than `MAX_TAGS_PER_PROJECT`."""
     limit = config.MAX_TAGS_PER_PROJECT
 

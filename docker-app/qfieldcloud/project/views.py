@@ -1,21 +1,22 @@
+from functools import cached_property
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
-from django.db.models import Subquery
+from django.db.models import QuerySet
 from django.http import Http404, StreamingHttpResponse
+from django.shortcuts import get_object_or_404
 from django_filters import rest_framework as filters
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
-    OpenApiResponse,
     extend_schema,
     extend_schema_view,
 )
 from rest_framework import filters as drf_filters
-from rest_framework import generics, permissions, serializers, status, viewsets
+from rest_framework import generics, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError as DrfValidationError
 from rest_framework.parsers import MultiPartParser
@@ -26,7 +27,7 @@ from qfieldcloud.core import exceptions, permissions_utils
 from qfieldcloud.core.drf_utils import pagination
 from qfieldcloud.core.drf_utils.filters import QfcOrderingFilter
 from qfieldcloud.core.drf_utils.negotiation import RawFileContentNegotiation
-from qfieldcloud.core.models import Job
+from qfieldcloud.core.models import Job, User
 from qfieldcloud.project.enums import ProjectRoleOrigins
 from qfieldcloud.project.filters import ProjectFilterSet
 from qfieldcloud.project.models import (
@@ -36,7 +37,6 @@ from qfieldcloud.project.models import (
     get_slim_project_or_raise,
 )
 from qfieldcloud.project.serializers import (
-    AvailableTagsRequestSerializer,
     ProjectCreateJSONRequestSerializer,
     ProjectCreateRequestSerializer,
     ProjectDetailSerializer,
@@ -44,11 +44,11 @@ from qfieldcloud.project.serializers import (
     ProjectSerializer,
     ProjectThumbnailSerializer,
     ProjectUpdateRequestSerializer,
+    TagSerializer,
+    UserTagsRequestSerializer,
 )
 from qfieldcloud.project.utils import projectseed_utils
 from qfieldcloud.subscription.exceptions import QuotaError
-
-User = get_user_model()
 
 
 class ProjectViewSetPermissions(permissions.BasePermission):
@@ -101,8 +101,6 @@ class ProjectViewSetPermissions(permissions.BasePermission):
         elif view.action == "destroy":
             return permissions_utils.can_delete_project(user, project)
         elif view.action in ["update", "partial_update"]:
-            return permissions_utils.can_update_project(user, project)
-        elif view.action == "available_tags":
             return permissions_utils.can_update_project(user, project)
         elif view.action == "upload_thumbnail":
             return permissions_utils.can_create_files(user, project)
@@ -165,19 +163,6 @@ class ProjectViewSetPermissions(permissions.BasePermission):
         responses={
             (200, "application/octet-stream"): OpenApiTypes.BINARY,
             404: None,
-        },
-    ),
-    available_tags=extend_schema(
-        description=(
-            "List the tag names the project can use: the system tags and the tags of "
-            "the project owner. Filter them with `q`, ignoring case."
-        ),
-        parameters=[AvailableTagsRequestSerializer],
-        responses={
-            200: OpenApiResponse(
-                response=serializers.ListSerializer(child=serializers.CharField()),
-                description="Tag names in alphabetical order, ignoring case.",
-            ),
         },
     ),
 )
@@ -348,24 +333,6 @@ class ProjectViewSet(viewsets.ModelViewSet):
 
         return super().destroy(request, projectid)
 
-    @action(detail=True, methods=["get"], url_path="tags/available")
-    def available_tags(self, request: Request, projectid: UUID) -> Response:
-        request_serializer = AvailableTagsRequestSerializer(data=request.query_params)
-        request_serializer.is_valid(raise_exception=True)
-        query = request_serializer.validated_data["q"]
-
-        owner_id = Subquery(Project.objects.filter(pk=projectid).values("owner_id"))
-        tags = Tag.objects.available_for(owner_id)
-
-        if query:
-            tags = tags.filter(name__icontains=query)
-
-        tag_names = list(
-            tags.values_list("name", flat=True)[: settings.AVAILABLE_TAGS_LIMIT]
-        )
-
-        return Response(tag_names)
-
     @action(detail=True, methods=["get"], serializer_class=ProjectSeedSerializer)
     def seed(self, _request: Request, projectid: UUID) -> Response:
         project = self.get_object()
@@ -443,3 +410,52 @@ class PublicProjectsListView(generics.ListAPIView):
             .prefetch_related("tags")
             .order_by("-is_featured", "owner__username", "name")
         )
+
+
+class ListUserTagsViewPermissions(permissions.BasePermission):
+    def has_permission(self, request, view) -> bool:
+        project_id = view.validated_query.get("project_id")
+        project = None
+
+        if project_id is not None:
+            # The project must belong to the account in the URL, otherwise return 404.
+            project = get_object_or_404(Project, pk=project_id, owner=view.account)
+
+        return permissions_utils.can_read_tags(request.user, view.account, project)
+
+
+@extend_schema_view(
+    get=extend_schema(
+        description=(
+            "Lists tags that the account's projects can use like system and private tags. "
+            "They are sorted by name, ignoring case, and at most `AVAILABLE_TAGS_LIMIT` are returned."
+        ),
+        parameters=[UserTagsRequestSerializer],
+    ),
+)
+class ListUserTagsView(generics.ListAPIView):
+    permission_classes = [
+        permissions.IsAuthenticated,
+        ListUserTagsViewPermissions,
+    ]
+    serializer_class = TagSerializer
+
+    @cached_property
+    def account(self) -> User:
+        return get_object_or_404(User, username=self.kwargs["username"])
+
+    @cached_property
+    def validated_query(self) -> dict[str, Any]:
+        request_serializer = UserTagsRequestSerializer(data=self.request.query_params)
+        request_serializer.is_valid(raise_exception=True)
+
+        return request_serializer.validated_data
+
+    def get_queryset(self) -> QuerySet[Tag]:
+        tags = Tag.objects.available_for(self.account.pk)
+        query = self.validated_query["q"]
+
+        if query:
+            tags = tags.filter(name__istartswith=query)
+
+        return tags.only("name")[: settings.AVAILABLE_TAGS_LIMIT]
