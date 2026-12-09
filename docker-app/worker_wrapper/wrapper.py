@@ -636,7 +636,7 @@ class ApplyDeltaJobRun(JobRun):
 
     @transaction.atomic()
     def before_docker_run(self) -> None:
-        deltas = self.job.deltas_to_apply.all()
+        deltas = self.job.deltas_to_apply.order_by("created_at")
         deltafile_contents = self._prepare_deltas(deltas)
 
         self.delta_ids = [d.id for d in deltas]

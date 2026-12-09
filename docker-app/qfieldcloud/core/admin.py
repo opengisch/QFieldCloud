@@ -1445,7 +1445,9 @@ class JobAdmin(QFieldCloudModelAdmin):
         self, request: HttpRequest, object_id: str
     ) -> HttpResponse:
         apply_job = ApplyJob.objects.get(id=object_id)
-        deltas_qs = apply_job.deltas_to_apply.all().values_list("content", flat=True)
+        deltas_qs = apply_job.deltas_to_apply.order_by("created_at").values_list(
+            "content", flat=True
+        )
         project_id = apply_job.project_id
         deltafile = delta_utils.generate_deltafile(deltas_qs, project_id)
 
