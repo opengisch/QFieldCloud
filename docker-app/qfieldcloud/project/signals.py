@@ -26,12 +26,32 @@ def prune_private_tags_before_project_delete(sender, instance, **kwargs):
         "tag_id"
     )
     tag_ids_on_other_projects = project_tag_links.exclude(
-        project_id=instance.pk
+        project_id=instance.pk,
     ).values("tag_id")
 
-    Tag.objects.private().filter(pk__in=tag_ids_on_project).exclude(  # type: ignore[attr-defined]
-        pk__in=tag_ids_on_other_projects
-    ).delete()
+    tags_to_delete_qs = (
+        Tag.objects.private()
+        .filter(  # type: ignore[attr-defined]
+            pk__in=tag_ids_on_project,
+        )
+        .exclude(
+            pk__in=tag_ids_on_other_projects,
+        )
+    )
+
+    logger.info(
+        "Deleting %d private tags of %s used only by the deleted project id %s:\n%s",
+        tags_to_delete_qs.count(),
+        instance.owner.username,
+        instance.pk,
+        "\n".join(tags_to_delete_qs.values_list("name", flat=True)),
+    )
+
+    # The total also counts the deleted project-tag links, so read the tag count only.
+    _, count_per_model = tags_to_delete_qs.delete()
+    deleted_tags_count = count_per_model.get(Tag._meta.label, 0)
+
+    logger.info("Deleted %d private tags.", deleted_tags_count)
 
 
 @receiver(post_save, sender=Project)
