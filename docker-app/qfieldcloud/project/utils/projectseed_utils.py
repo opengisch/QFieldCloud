@@ -102,7 +102,7 @@ def build_basemap_config(
         return []
 
     if basemap_provider == BasemapProvider.OSM:
-        provider = "wms"
+        provider = "xyz"
         basemap_url = OSM_URL
 
         if basemap_style == BasemapStyle.STANDARD:
@@ -115,16 +115,18 @@ def build_basemap_config(
             raise ValueError(
                 _(f'Basemap style "{basemap_style}" is not supported for OSM.')
             )
-    elif basemap_provider == BasemapProvider.CUSTOM_RASTER:
-        provider = "wms"
+    elif basemap_provider == BasemapProvider.CUSTOM_XYZ_RASTER:
+        provider = "xyz"
         if not basemap_url:
             raise ValueError(
-                _("basemap_url is required when basemap_provider is 'custom_raster'.")
+                _(
+                    "basemap_url is required when basemap_provider is 'custom_xyz_raster'."
+                )
             )
 
         name = "Basemap"
     elif basemap_provider == BasemapProvider.CUSTOM_VECTOR_TILES:
-        provider = "xyzvectortiles"
+        provider = "vectortiles"
         if not basemap_url:
             raise ValueError(
                 _(

@@ -18,6 +18,7 @@ from qfieldcloud_sdk import sdk
 from qgis.core import (
     QgsCoordinateReferenceSystem,
     QgsHueSaturationFilter,
+    QgsMapLayer,
     QgsProject,
     QgsRasterLayer,
     QgsRectangle,
@@ -441,27 +442,38 @@ def extract_layer_data(the_qgis_file_name: str | Path) -> dict:
     return layers_by_id
 
 
-def create_basemap_layer(basemap_config: BasemapConfig) -> QgsRasterLayer | None:
-    if basemap_config["provider"] == "xyzvectortiles":
-        # Vector tile style URL
-        source = f"type=xyz&styleUrl={quote(basemap_config['url'], safe='/:')}"
-        source = QgsVectorTileUtils.updateUriSources(source)
-        layer = QgsVectorTileLayer(
-            source,
-            basemap_config["name"],
-        )
+def create_basemap_layer(basemap_config: BasemapConfig) -> QgsMapLayer | None:
+    if basemap_config["provider"] == "vectortiles":
+        return create_basemap_vector_tile_layer(basemap_config)
+    elif basemap_config["provider"] == "xyz":
+        return create_basemap_xyz_raster_layer(basemap_config)
 
-        error = ""
-        warnings = []
-        (ok, layers) = layer.loadDefaultStyleAndSubLayers(error, warnings)
-        if layer.isValid():
-            return layer
+    return None
 
+
+def create_basemap_vector_tile_layer(
+    basemap_config: BasemapConfig,
+) -> QgsVectorTileLayer | None:
+    source = f"type=xyz&styleUrl={quote(basemap_config['url'], safe='/:')}"
+    source = QgsVectorTileUtils.updateUriSources(source)
+    layer = QgsVectorTileLayer(
+        source,
+        basemap_config["name"],
+    )
+
+    error = ""
+    warnings = []
+    (ok, layers) = layer.loadDefaultStyleAndSubLayers(error, warnings)
+
+    if not layer.isValid():
         return None
 
-    if basemap_config["provider"] != "wms":
-        return None
+    return layer
 
+
+def create_basemap_xyz_raster_layer(
+    basemap_config: BasemapConfig,
+) -> QgsRasterLayer | None:
     layer = QgsRasterLayer(
         f"type=xyz&tilePixelRatio=1&url={quote(basemap_config['url'], safe='/:')}&zmax=19&zmin=0&crs=EPSG3857",
         basemap_config["name"],
