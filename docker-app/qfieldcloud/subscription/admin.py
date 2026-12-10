@@ -7,6 +7,7 @@ from django.http import HttpRequest
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from unfold.admin import ModelAdmin
+from unfold.widgets import UnfoldAdminIntegerFieldWidget
 
 from qfieldcloud.core.admin import (
     QFieldCloudModelAdmin,
@@ -95,6 +96,7 @@ class SubscriptionModelForm(SubscriptionAccountFormMixin, forms.ModelForm):
         fields = "__all__"
 
     additional_storage_quantity = forms.IntegerField(
+        widget=UnfoldAdminIntegerFieldWidget(),
         help_text=_("Current additional storage quantity."),
         min_value=0,
         initial=0,

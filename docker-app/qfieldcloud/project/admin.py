@@ -12,7 +12,7 @@ from django.utils.safestring import SafeText
 from django.utils.translation import gettext_lazy as _
 from unfold.decorators import action
 from unfold.sections import TableSection
-from unfold.widgets import SELECT_CLASSES
+from unfold.widgets import SELECT_CLASSES, UnfoldAdminSelectWidget
 
 from qfieldcloud.core.admin import (
     QfcStackedInline,
@@ -431,13 +431,17 @@ class ProjectForm(ModelForm):
         super().__init__(*args, **kwargs)
 
         self.fields["file_storage"] = forms.ChoiceField(
-            choices=get_file_storage_choices(), required=True
+            choices=get_file_storage_choices(),
+            required=True,
+            widget=UnfoldAdminSelectWidget(),
         )
         if File.objects.filter(project=self.instance).exists():
             self.fields["file_storage"].disabled = True
 
         self.fields["attachments_file_storage"] = forms.ChoiceField(
-            choices=get_file_storage_choices(), required=True
+            choices=get_file_storage_choices(),
+            required=True,
+            widget=UnfoldAdminSelectWidget(),
         )
         if self.instance.has_attachments_files:
             self.fields["attachments_file_storage"].disabled = True
