@@ -813,6 +813,23 @@ class TagAdmin(QFieldCloudModelAdmin):
     def get_queryset(self, request: HttpRequest) -> QuerySet[Tag]:
         return super().get_queryset(request).annotate(projects_count=Count("projects"))
 
+    # Protected tags are only viewable, because code relies on their names.
+    def has_change_permission(
+        self, request: HttpRequest, obj: Tag | None = None
+    ) -> bool:
+        if obj is not None and obj.is_protected:
+            return False
+
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: Tag | None = None
+    ) -> bool:
+        if obj is not None and obj.is_protected:
+            return False
+
+        return super().has_delete_permission(request, obj)
+
     @display(description=_("Projects"), ordering="projects_count")
     def projects_count(self, instance: Tag) -> int:
         return instance.projects_count  # type: ignore[attr-defined]
