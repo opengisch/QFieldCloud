@@ -437,13 +437,10 @@ class DashboardChangeList(NoPkOrderChangeList):
 
 
 class ModelAdminDashboardMixin:
-    """Shows the `dashboard` cards and a period picker above the changelist.
-
-    Attributes:
-        dashboard: the cards above the list, if empty no dashboard is shown
-    """
+    """Shows the `dashboard` cards and a period picker above the changelist."""
 
     dashboard: list[DashboardEntry] = []
+
     list_before_template = "admin/dashboards/changelist.html"
 
     def get_changelist(self, request, **kwargs):

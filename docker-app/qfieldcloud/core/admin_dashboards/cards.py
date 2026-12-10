@@ -29,15 +29,7 @@ JOB_TYPE_COLORS = (
 
 
 class ActiveUsersStats(TypedDict):
-    """The stats shared by the active users cards.
-
-    Attributes:
-        total: the distinct active users
-        web_login_count: the distinct active users that logged in on the web
-        client_type_counts: the distinct active users per token client type, a user may count in several client types
-        project_active_count: the distinct active users that also pushed a delta or triggered a job
-        computed_at: when the stats were computed
-    """
+    """The stats shared by the active singins cards."""
 
     total: int
     web_login_count: int
