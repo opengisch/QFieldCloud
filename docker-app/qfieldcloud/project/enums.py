@@ -19,6 +19,15 @@ class ProjectRoleOrigins(models.TextChoices):
     PUBLIC = "public", _("Public")
 
 
+class ProtectedTagName(models.TextChoices):
+    """Public tags that have different behavior from regular tags.
+
+    Each one is created by a data migration.
+    """
+
+    ARCHIVED = "Archived", _("Archived")
+
+
 class QgsLayerType(models.IntegerChoices):
     """QGIS layer types, e.g. vector, raster etc.
 
