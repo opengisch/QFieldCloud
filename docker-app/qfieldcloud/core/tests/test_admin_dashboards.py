@@ -4,16 +4,20 @@ from typing import ClassVar, TypedDict
 
 from django.contrib.sessions.models import Session
 from django.test import RequestFactory, TestCase
+from django.urls import resolve, reverse
 from django.utils import timezone
 
+from qfieldcloud.core.admin import QFieldCloudModelAdmin, qfc_admin_site
 from qfieldcloud.core.admin_dashboards.base import (
     BarChartCard,
     BarChartSeries,
+    DashboardEntry,
     StatCard,
     card_registry,
     get_dashboard_context,
 )
 from qfieldcloud.core.admin_dashboards.enums import DashboardPeriod
+from qfieldcloud.core.models import Person
 from qfieldcloud.core.tests.utils import get_noon_days_ago
 
 
@@ -64,6 +68,10 @@ class DummyBarChartCard(BarChartCard):
                 "color": "red",
             },
         ]
+
+
+class DummyDashboardAdmin(QFieldCloudModelAdmin):
+    dashboard = (DashboardEntry(DummyStatCard),)
 
 
 def create_session(expire_date: datetime) -> None:
@@ -157,3 +165,21 @@ class QfcTestCase(TestCase):
             context = get_dashboard_context(request, [])
 
             self.assertEqual(context["dashboard_period"], DashboardPeriod.LAST_30_DAYS)
+
+    def test_model_admin_changelist_shows_its_dashboard(self):
+        superuser = Person.objects.create_superuser(
+            username="superuser", password="secret", email="super@example.com"
+        )
+        # the changelist template reads the URL name of the current view
+        url = reverse("admin:core_person_changelist")
+        request = RequestFactory().get(url)
+        request.resolver_match = resolve(url)
+        request.user = superuser
+        model_admin = DummyDashboardAdmin(Person, qfc_admin_site)
+
+        response = model_admin.changelist_view(request)
+        response.render()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="qfc-dashboard"')
+        self.assertContains(response, DummyStatCard.title)
