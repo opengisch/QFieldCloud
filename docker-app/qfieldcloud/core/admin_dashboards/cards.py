@@ -35,10 +35,15 @@ class SignInsStats(TypedDict):
     computed_at: datetime
 
 
-class SignInsCard(StatCard[SignInsStats]):
+class SignInsByClientTypeCard(StatBreakdownCard[SignInsStats]):
+    """The sign-ins for given period."""
+
     code = "user_signins"
     title = _("User sign-ins")
-    hint = _("Unique new user sign-ins.")
+    hint = _(
+        "Users who have used a QFieldCloud client. "
+        "The total counts each user once, and a user using several clients shows up in multiple rows below. "
+    )
 
     def compute_stats(self, period: DashboardPeriod) -> SignInsStats:
         now = timezone.now()
@@ -88,15 +93,6 @@ class SignInsCard(StatCard[SignInsStats]):
             "client_type_counts": client_type_counts,
             "computed_at": now,
         }
-
-
-class SignInsByClientTypeCard(SignInsCard, StatBreakdownCard[SignInsStats]):
-    """The sign-ins for given period."""
-
-    hint = _(
-        "Users who have used a QFieldCloud client. "
-        "The total counts each user once, and a user using several clients shows up in multiple rows below. "
-    )
 
     def get_counts_by_label(
         self, stats: SignInsStats
