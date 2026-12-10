@@ -375,7 +375,8 @@ class QfcTestCase(
                     {
                         "name": "OpenStreetMap (Standard)",
                         "style": "standard",
-                        "url": "https://tile.openstreetmap.org/%7Bz%7D/%7Bx%7D/%7By%7D.png",
+                        "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                        "provider": "xyz",
                     }
                 ],
                 "xlsform": {
@@ -483,7 +484,8 @@ class QfcTestCase(
                     {
                         "name": "OpenStreetMap (Standard)",
                         "style": "standard",
-                        "url": "https://tile.openstreetmap.org/%7Bz%7D/%7Bx%7D/%7By%7D.png",
+                        "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                        "provider": "xyz",
                     }
                 ],
                 "xlsform": None,

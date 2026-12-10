@@ -5,6 +5,7 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict, cast
+from urllib.parse import quote
 from uuid import UUID
 
 from convert2qgis.errors import Convert2QgisBaseError
@@ -17,10 +18,13 @@ from qfieldcloud_sdk import sdk
 from qgis.core import (
     QgsCoordinateReferenceSystem,
     QgsHueSaturationFilter,
+    QgsMapLayer,
     QgsProject,
     QgsRasterLayer,
     QgsRectangle,
     QgsReferencedRectangle,
+    QgsVectorTileLayer,
+    QgsVectorTileUtils,
 )
 
 from qfc_worker.commands_base import QfcBaseCommand
@@ -58,6 +62,7 @@ class XlsformConfigDict(TypedDict):
 
 
 class BasemapConfig(TypedDict):
+    provider: str
     url: str
     name: str
     style: str
@@ -437,9 +442,40 @@ def extract_layer_data(the_qgis_file_name: str | Path) -> dict:
     return layers_by_id
 
 
-def create_basemap_layer(basemap_config: BasemapConfig) -> QgsRasterLayer | None:
+def create_basemap_layer(basemap_config: BasemapConfig) -> QgsMapLayer | None:
+    if basemap_config["provider"] == "vectortiles":
+        return create_basemap_vector_tile_layer(basemap_config)
+    elif basemap_config["provider"] == "xyz":
+        return create_basemap_xyz_raster_layer(basemap_config)
+
+    return None
+
+
+def create_basemap_vector_tile_layer(
+    basemap_config: BasemapConfig,
+) -> QgsVectorTileLayer | None:
+    source = f"type=xyz&styleUrl={quote(basemap_config['url'], safe='/:')}"
+    source = QgsVectorTileUtils.updateUriSources(source)
+    layer = QgsVectorTileLayer(
+        source,
+        basemap_config["name"],
+    )
+
+    error = ""
+    warnings = []
+    (ok, layers) = layer.loadDefaultStyleAndSubLayers(error, warnings)
+
+    if not layer.isValid():
+        return None
+
+    return layer
+
+
+def create_basemap_xyz_raster_layer(
+    basemap_config: BasemapConfig,
+) -> QgsRasterLayer | None:
     layer = QgsRasterLayer(
-        f"type=xyz&tilePixelRatio=1&url={basemap_config['url']}&zmax=19&zmin=0&crs=EPSG3857",
+        f"type=xyz&tilePixelRatio=1&url={quote(basemap_config['url'], safe='/:')}&zmax=19&zmin=0&crs=EPSG3857",
         basemap_config["name"],
         "wms",
     )
