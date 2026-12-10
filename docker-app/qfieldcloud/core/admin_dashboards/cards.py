@@ -113,6 +113,28 @@ class SignInsByClientTypeCard(SignInsCard, StatBreakdownCard[SignInsStats]):
         return counts_by_label
 
 
+class ActiveUsersStats(TypedDict):
+    total: int
+    computed_at: datetime
+
+
+class ActiveUsersCard(StatCard[ActiveUsersStats]):
+    """The persons that triggered a job or pushed a delta in the given period."""
+
+    code = "active_users"
+    title = _("Active users")
+    hint = _("Unique users who triggered a job or pushed a delta.")
+
+    def compute_stats(self, period: DashboardPeriod) -> ActiveUsersStats:
+        now = timezone.now()
+        period_start = now - period.duration
+
+        return {
+            "total": Person.objects.active(period_start, now).count(),
+            "computed_at": now,
+        }
+
+
 class NewProjectsCard(BarChartCard):
     """The projects created in the given period, deleted projects are not counted."""
 
