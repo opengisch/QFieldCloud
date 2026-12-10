@@ -66,9 +66,15 @@ from unfold.forms import BaseDialogForm
 from unfold.sites import UnfoldAdminSite
 from unfold.views import ChangeList
 from unfold.widgets import (
+    UnfoldAdminEmailInputWidget,
     UnfoldAdminIntegerFieldWidget,
     UnfoldAdminSelect2Widget,
+    UnfoldAdminSelectMultipleWidget,
     UnfoldAdminSelectWidget,
+    UnfoldAdminTextareaWidget,
+    UnfoldAdminTextInputWidget,
+    UnfoldAdminURLInputWidget,
+    UnfoldBooleanSwitchWidget,
 )
 
 from qfieldcloud.core.admin_dashboards.base import (
@@ -118,6 +124,48 @@ def get_admin_environment_title_prefix(request: HttpRequest) -> str:
         return ""
 
     return f"{settings.ENVIRONMENT.capitalize()} |"
+
+
+UNFOLD_WIDGET_BY_DJANGO_WIDGET: dict[type[widgets.Widget], type[widgets.Widget]] = {
+    widgets.TextInput: UnfoldAdminTextInputWidget,
+    widgets.NumberInput: UnfoldAdminIntegerFieldWidget,
+    widgets.EmailInput: UnfoldAdminEmailInputWidget,
+    widgets.URLInput: UnfoldAdminURLInputWidget,
+    widgets.Textarea: UnfoldAdminTextareaWidget,
+    widgets.CheckboxInput: UnfoldBooleanSwitchWidget,
+    widgets.Select: UnfoldAdminSelectWidget,
+    widgets.SelectMultiple: UnfoldAdminSelectMultipleWidget,
+}
+
+
+class QfcBaseModelForm(ModelForm):
+    """Base model form of the admin, styles the fields declared by hand on the form.
+
+    Unfold styles only the fields the admin builds from the model, the fields declared on the form keep Django's plain widgets.
+    This form swaps every plain Django widget for the matching Unfold widget.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+
+        for field in self.fields.values():
+            django_widget = field.widget
+            unfold_widget_class = UNFOLD_WIDGET_BY_DJANGO_WIDGET.get(
+                type(django_widget)
+            )
+
+            if unfold_widget_class is None:
+                continue
+
+            unfold_widget = unfold_widget_class(attrs=dict(django_widget.attrs))
+
+            for name, value in vars(django_widget).items():
+                if name == "attrs":
+                    continue
+
+                setattr(unfold_widget, name, value)
+
+            field.widget = unfold_widget
 
 
 class QfcAdminSite(UnfoldAdminSite):
@@ -1212,7 +1260,7 @@ class PersonAdmin(QFieldCloudModelAdmin):
         )
 
 
-class ProjectSecretForm(ModelForm):
+class ProjectSecretForm(QfcBaseModelForm):
     class Meta:
         model = Secret
         fields = (
