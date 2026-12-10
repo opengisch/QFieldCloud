@@ -54,6 +54,7 @@ from qfieldcloud.core.models_utils import get_stored_value
 from qfieldcloud.project.enums import (
     LayerErrorCode,
     ProjectCollaboratorRole,
+    ProtectedTagName,
     QgsFieldConstraintStrength,
     QgsGeometryType,
     QgsLayerType,
@@ -180,6 +181,14 @@ class Tag(models.Model):
     def is_public(self) -> bool:
         return self.owner_id is None
 
+    @property
+    def is_protected(self) -> bool:
+        """Whether this is a public protected tag from `ProtectedTagName`.
+
+        Protected tags have different behavior from regular tags and are only viewable.
+        """
+        return self.is_public and self.name in ProtectedTagName.values
+
     def clean(self) -> None:
         """Validate a tag added by hand, e.g. through the admin.
 
@@ -302,6 +311,15 @@ class ProjectQueryset(models.QuerySet):
 
         # Return only once per project, even if it has several matching tags.
         return self.filter(pk__in=tagged_project_ids_qs)
+
+    def exclude_archived(self) -> ProjectQueryset:
+        """Remove the projects that have the `archived` public tag."""
+        archived_project_ids = Project.tags.through.objects.filter(
+            tag__owner__isnull=True,
+            tag__name=ProtectedTagName.ARCHIVED,
+        ).values("project_id")
+
+        return self.exclude(pk__in=archived_project_ids)
 
     def slim(self) -> ProjectQueryset:
         """A minimal fetch of projects with only a few pre-loaded fields.
