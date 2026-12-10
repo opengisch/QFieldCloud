@@ -77,9 +77,9 @@ from qfieldcloud.core.admin_dashboards.base import (
     get_dashboard_context,
 )
 from qfieldcloud.core.admin_dashboards.cards import (
-    ActiveSignInsCard,
     NewJobsCard,
     NewProjectsCard,
+    SignInsCard,
     StorageCard,
 )
 from qfieldcloud.core.admin_dashboards.enums import (
@@ -126,7 +126,7 @@ class QfcAdminSite(UnfoldAdminSite):
     index_title = _("QFieldCloud Admin")
 
     dashboard: list[DashboardEntry] = [
-        DashboardEntry(ActiveSignInsCard),
+        DashboardEntry(SignInsCard),
         DashboardEntry(NewProjectsCard, cols=2, rows=2),
         DashboardEntry(NewJobsCard, cols=2, rows=2),
         DashboardEntry(StorageCard),

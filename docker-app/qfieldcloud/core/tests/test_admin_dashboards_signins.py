@@ -6,8 +6,8 @@ from django.utils import timezone
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.admin_dashboards.base import card_registry, get_dashboard_context
 from qfieldcloud.core.admin_dashboards.cards import (
-    ActiveSignInsByClientTypeCard,
-    ActiveSignInsCard,
+    SignInsByClientTypeCard,
+    SignInsCard,
     StorageCard,
 )
 from qfieldcloud.core.admin_dashboards.enums import DashboardPeriod
@@ -38,7 +38,7 @@ class QfcTestCase(QfcContentFixtureMixin, TestCase):
         # memcached is not reset between tests
         card_registry.clear_cache()
 
-    def test_active_users_card_counts_distinct_active_persons(self):
+    def test_signins_card_counts_distinct_active_persons(self):
         web_user = PersonFactory(username="web_user")
         set_last_login(web_user, days_ago=1)
 
@@ -65,7 +65,7 @@ class QfcTestCase(QfcContentFixtureMixin, TestCase):
         staff_user = PersonFactory(username="staff_user", is_staff=True)
         set_last_login(staff_user, days_ago=1)
 
-        stats = ActiveSignInsCard().compute_stats(DashboardPeriod.LAST_30_DAYS)
+        stats = SignInsCard().compute_stats(DashboardPeriod.LAST_30_DAYS)
 
         with self.subTest(
             "Test that the 'total' counts each active person once and skips 'outdated', 'deactivated' and 'worker-only' accounts"
@@ -86,16 +86,16 @@ class QfcTestCase(QfcContentFixtureMixin, TestCase):
                 },
             )
 
-    def test_active_users_card_serves_cached_stats_until_cleared(self):
+    def test_signins_card_serves_cached_stats_until_cleared(self):
         set_last_login(self.u1, days_ago=1)
-        ActiveSignInsCard().get_stats(DashboardPeriod.LAST_30_DAYS)
+        SignInsCard().get_stats(DashboardPeriod.LAST_30_DAYS)
         set_last_login(PersonFactory(), days_ago=1)
 
         with self.subTest(
             "Test the next read returns the cached stats without querying"
         ):
             with self.assertNumQueries(0):
-                stats = ActiveSignInsCard().get_stats(DashboardPeriod.LAST_30_DAYS)
+                stats = SignInsCard().get_stats(DashboardPeriod.LAST_30_DAYS)
 
             self.assertEqual(stats["total"], 1)
 
@@ -103,7 +103,7 @@ class QfcTestCase(QfcContentFixtureMixin, TestCase):
             "Test the by client type card reads the same cached stats without querying"
         ):
             with self.assertNumQueries(0):
-                stats = ActiveSignInsByClientTypeCard().get_stats(
+                stats = SignInsByClientTypeCard().get_stats(
                     DashboardPeriod.LAST_30_DAYS
                 )
 
@@ -115,13 +115,13 @@ class QfcTestCase(QfcContentFixtureMixin, TestCase):
             card_registry.clear_cache()
 
             self.assertEqual(
-                ActiveSignInsCard().get_stats(DashboardPeriod.LAST_30_DAYS)["total"], 2
+                SignInsCard().get_stats(DashboardPeriod.LAST_30_DAYS)["total"], 2
             )
 
     def test_card_cache_key_depends_on_the_period_only_when_the_card_uses_it(self):
         self.assertNotEqual(
-            ActiveSignInsCard.get_cache_key(DashboardPeriod.LAST_7_DAYS),
-            ActiveSignInsCard.get_cache_key(DashboardPeriod.LAST_30_DAYS),
+            SignInsCard.get_cache_key(DashboardPeriod.LAST_7_DAYS),
+            SignInsCard.get_cache_key(DashboardPeriod.LAST_30_DAYS),
         )
         self.assertEqual(
             {StorageCard.get_cache_key(period) for period in DashboardPeriod},
