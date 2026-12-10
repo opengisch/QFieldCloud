@@ -14,6 +14,11 @@ class IncludePublicChoices(models.IntegerChoices):
     INCLUDE = 1, "Include"
 
 
+class IncludeArchivedChoices(models.IntegerChoices):
+    EXCLUDE = 0, "Exclude"
+    INCLUDE = 1, "Include"
+
+
 class TagsMatchChoices(models.TextChoices):
     ANY = "any", "Any of the tags"
     ALL = "all", "All of the tags"
@@ -65,6 +70,11 @@ class ProjectFilterSet(django_filters.FilterSet):
         # The real filtering happens in `filter_tags()`, and nothing happens here.
         method="filter_noop",
     )
+    include_archived = django_filters.ChoiceFilter(
+        label="Include archived projects.",
+        choices=IncludeArchivedChoices.choices,
+        method="filter_include_archived",
+    )
 
     def filter_include_public(
         self, queryset: models.QuerySet[Project], name: str, value: str
@@ -91,6 +101,14 @@ class ProjectFilterSet(django_filters.FilterSet):
         match_all = self.form.cleaned_data.get("tags_match") == TagsMatchChoices.ALL
 
         return queryset.filter_by_tags(tag_names, match_all=match_all)  # type: ignore[attr-defined]
+
+    def filter_include_archived(
+        self, queryset: models.QuerySet[Project], name: str, value: str
+    ) -> models.QuerySet[Project]:
+        if value == str(IncludeArchivedChoices.EXCLUDE):
+            queryset = queryset.exclude_archived()  # type: ignore[attr-defined]
+
+        return queryset
 
     def filter_noop(
         self, queryset: models.QuerySet[Project], name: str, value: str
@@ -124,4 +142,5 @@ class ProjectFilterSet(django_filters.FilterSet):
             "exclude_project_type",
             "tags",
             "tags_match",
+            "include_archived",
         ]
