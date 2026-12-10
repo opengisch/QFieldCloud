@@ -288,7 +288,7 @@ a.text-important {
 
 .qfc-dashboard {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: 1rem;
     margin-bottom: 1.5rem;
 }

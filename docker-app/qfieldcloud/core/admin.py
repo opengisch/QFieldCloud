@@ -126,10 +126,10 @@ class QfcAdminSite(UnfoldAdminSite):
     index_title = _("QFieldCloud Admin")
 
     dashboard: list[DashboardEntry] = [
-        DashboardEntry(SignInsCard),
-        DashboardEntry(NewProjectsCard, cols=2, rows=2),
-        DashboardEntry(NewJobsCard, cols=2, rows=2),
-        DashboardEntry(StorageCard),
+        DashboardEntry(SignInsCard, cols=2),
+        DashboardEntry(NewProjectsCard, cols=5, rows=2),
+        DashboardEntry(NewJobsCard, cols=5, rows=2),
+        DashboardEntry(StorageCard, cols=2),
     ]
 
     def __init__(self, *args, **kwargs) -> None:
