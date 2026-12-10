@@ -270,6 +270,39 @@ class ProjectQueryset(models.QuerySet):
 
         return qs
 
+    def filter_by_tags(
+        self, names: list[str], match_all: bool = False
+    ) -> ProjectQueryset:
+        """Keep the projects that have any of the tag `names`, or all of them with `match_all`.
+
+        Names match regardless of case. Anyone who can see a project has access to all its tags,
+        so both public and private tags count.
+
+        `names` must come from `clean_tag_names()`, so there are no duplicates.
+        """
+        if not names:
+            return self
+
+        names_q = Q()
+
+        for name in names:
+            names_q |= Q(tag__name__iexact=name)
+
+        tagged_project_ids_qs = Project.tags.through.objects.filter(names_q).values(
+            "project_id"
+        )
+
+        # A project can't have two tags with the same name, so each name matches
+        # at most one of its tags. A project that matches as many tags as there
+        # are names has all of the requested tags.
+        if match_all:
+            tagged_project_ids_qs = tagged_project_ids_qs.alias(
+                matched_count=Count("tag")
+            ).filter(matched_count=len(names))
+
+        # Return only once per project, even if it has several matching tags.
+        return self.filter(pk__in=tagged_project_ids_qs)
+
     def slim(self) -> ProjectQueryset:
         """A minimal fetch of projects with only a few pre-loaded fields.
 
