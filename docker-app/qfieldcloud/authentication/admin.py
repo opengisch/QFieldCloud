@@ -74,9 +74,7 @@ class AuthTokenAdmin(QFieldCloudModelAdmin):
 
     search_fields = ("user__username__iexact", "client_type", "key__startswith")
 
-    dashboard: list[DashboardEntry] = [
-        DashboardEntry(SignInsByClientTypeCard, cols=12),
-    ]
+    dashboard = (DashboardEntry(SignInsByClientTypeCard, cols=12),)
 
     def expire_selected_tokens(self, request: HttpRequest, queryset: QuerySet) -> None:
         """Sets a set of tokens to expired by updating the `expires_at` date to now. Expires only valid tokens."""

@@ -125,12 +125,12 @@ class QfcAdminSite(UnfoldAdminSite):
     site_title = _("QFieldCloud Admin")
     index_title = _("QFieldCloud Admin")
 
-    dashboard: list[DashboardEntry] = [
+    dashboard = (
         DashboardEntry(SignInsCard, cols=2),
         DashboardEntry(NewProjectsCard, cols=5, rows=2),
         DashboardEntry(NewJobsCard, cols=5, rows=2),
         DashboardEntry(StorageCard, cols=2),
-    ]
+    )
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -439,7 +439,7 @@ class DashboardChangeList(NoPkOrderChangeList):
 class ModelAdminDashboardMixin:
     """Shows the `dashboard` cards and a period picker above the changelist."""
 
-    dashboard: list[DashboardEntry] = []
+    dashboard: tuple[DashboardEntry, ...] = ()
 
     list_before_template = "admin/dashboards/changelist.html"
 

@@ -1,7 +1,7 @@
 import inspect
 import json
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
@@ -414,7 +414,7 @@ class BarChartCard(AbstractCard[BarChartStats]):
 
 def get_dashboard_context(
     request: HttpRequest,
-    dashboard_entries: list[DashboardEntry],
+    dashboard_entries: Iterable[DashboardEntry],
     refresh: bool = False,
 ) -> dict[str, Any]:
     """Returns the template context of a dashboard and its period picker.
