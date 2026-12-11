@@ -16,20 +16,19 @@ from qfieldcloud.core.models import (
     Person,
     ProjectCollaborator,
 )
-from qfieldcloud.core.tests.utils import set_subscription, setup_subscription_plans
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
+from qfieldcloud.core.tests.utils import set_subscription
 from qfieldcloud.project.enums import ProjectCollaboratorRole
 from qfieldcloud.project.models import Project
 
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(APITestCase):
+class QfcTestCase(QfcContentFixtureMixin, APITestCase):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        # Create a user
-        self.user1 = Person.objects.create_user(username="user1", password="abc123")
-        self.token1 = AuthToken.objects.get_or_create(user=self.user1)[0]
+        self.token1 = AuthToken.objects.get_or_create(user=self.u1)[0]
 
         # Create a user
         self.user2 = Person.objects.create_user(username="user2", password="abc123")
@@ -45,34 +44,26 @@ class QfcTestCase(APITestCase):
         )
         self.token4 = AuthToken.objects.get_or_create(user=self.user4)[0]
 
-        # Create an organization
-        self.organization1 = Organization.objects.create(
-            username="organization1",
-            password="abc123",
-            type=2,
-            organization_owner=self.user1,
-        )
-
         # Activate Subscriptions
-        set_subscription(self.organization1, "default_org")
+        set_subscription(self.o1, "default_org")
 
     def test_list_members(self):
-        # Set user2 as member of organization1
+        # Set user2 as member of o1
         OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user2,
             role=OrganizationMember.Roles.MEMBER,
         )
 
-        # Set user3 as admin of organization1
+        # Set user3 as admin of o1
         OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user3,
             role=OrganizationMember.Roles.ADMIN,
         )
 
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        response = self.client.get("/api/v1/members/organization1/")
+        response = self.client.get("/api/v1/members/o1/")
 
         self.assertTrue(status.is_success(response.status_code))
 
@@ -88,7 +79,7 @@ class QfcTestCase(APITestCase):
     def test_create_member(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
         response = self.client.post(
-            "/api/v1/members/organization1/",
+            "/api/v1/members/o1/",
             {
                 "member": "user2",
                 "role": "admin",
@@ -99,11 +90,11 @@ class QfcTestCase(APITestCase):
 
         members = OrganizationMember.objects.all()
         self.assertEqual(len(members), 1)
-        self.assertEqual(members[0].organization, self.organization1)
+        self.assertEqual(members[0].organization, self.o1)
         self.assertEqual(members[0].member, self.user2)
         self.assertEqual(members[0].role, OrganizationMember.Roles.ADMIN)
-        self.assertEqual(members[0].created_by, self.user1)
-        self.assertEqual(members[0].updated_by, self.user1)
+        self.assertEqual(members[0].created_by, self.u1)
+        self.assertEqual(members[0].updated_by, self.u1)
 
     def test_create_member_of_another_organization(self):
         Organization.objects.create(
@@ -115,7 +106,7 @@ class QfcTestCase(APITestCase):
 
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token2.key)
         response = self.client.post(
-            "/api/v1/members/organization1/",
+            "/api/v1/members/o1/",
             {
                 "organization": "organization2",
                 "member": "user2",
@@ -127,23 +118,23 @@ class QfcTestCase(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertFalse(
             OrganizationMember.objects.filter(
-                organization=self.organization1, member=self.user2
+                organization=self.o1, member=self.user2
             ).exists()
         )
 
     def test_update_member(self):
-        # Set user2 as member of organization1
+        # Set user2 as member of o1
         OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user2,
             role=OrganizationMember.Roles.MEMBER,
-            created_by=self.user1,
-            updated_by=self.user1,
+            created_by=self.u1,
+            updated_by=self.u1,
         )
 
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
         response = self.client.patch(
-            "/api/v1/members/organization1/user2/",
+            "/api/v1/members/o1/user2/",
             {
                 "role": "member",
             },
@@ -153,24 +144,24 @@ class QfcTestCase(APITestCase):
 
         members = OrganizationMember.objects.all()
         self.assertEqual(len(members), 1)
-        self.assertEqual(members[0].organization, self.organization1)
+        self.assertEqual(members[0].organization, self.o1)
         self.assertEqual(members[0].member, self.user2)
         self.assertEqual(members[0].role, OrganizationMember.Roles.MEMBER)
-        self.assertEqual(members[0].created_by, self.user1)
-        self.assertEqual(members[0].updated_by, self.user1)
+        self.assertEqual(members[0].created_by, self.u1)
+        self.assertEqual(members[0].updated_by, self.u1)
 
     def test_update_member_of_organization_at_members_limit(self):
-        # the owner (user1) and user2 reach the limit of 2 members
-        set_subscription(self.organization1, max_organization_members=2)
+        # the owner (u1) and user2 reach the limit of 2 members
+        set_subscription(self.o1, max_organization_members=2)
         OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user2,
             role=OrganizationMember.Roles.MEMBER,
         )
 
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
         response = self.client.put(
-            "/api/v1/members/organization1/user2/",
+            "/api/v1/members/o1/user2/",
             {
                 "member": "user2",
                 "role": "admin",
@@ -180,23 +171,23 @@ class QfcTestCase(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(
             OrganizationMember.objects.get(
-                organization=self.organization1, member=self.user2
+                organization=self.o1, member=self.user2
             ).role,
             OrganizationMember.Roles.ADMIN,
         )
 
     def test_create_member_over_members_limit_fails(self):
-        # the owner (user1) and user2 reach the limit of 2 members
-        set_subscription(self.organization1, max_organization_members=2)
+        # the owner (u1) and user2 reach the limit of 2 members
+        set_subscription(self.o1, max_organization_members=2)
         OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user2,
             role=OrganizationMember.Roles.MEMBER,
         )
 
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
         response = self.client.post(
-            "/api/v1/members/organization1/",
+            "/api/v1/members/o1/",
             {
                 "member": "user3",
                 "role": "member",
@@ -209,20 +200,20 @@ class QfcTestCase(APITestCase):
         )
         self.assertFalse(
             OrganizationMember.objects.filter(
-                organization=self.organization1, member=self.user3
+                organization=self.o1, member=self.user3
             ).exists()
         )
 
     def test_delete_member(self):
-        # Set user2 as member of organization1
+        # Set user2 as member of o1
         OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user2,
             role=OrganizationMember.Roles.MEMBER,
         )
 
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        response = self.client.delete("/api/v1/members/organization1/user2/")
+        response = self.client.delete("/api/v1/members/o1/user2/")
 
         self.assertTrue(status.is_success(response.status_code))
 
@@ -230,37 +221,34 @@ class QfcTestCase(APITestCase):
         self.assertEqual(len(members), 0)
 
     def test_delete_member_removes_project_collaborators(self):
-        # user2 is a member of organization1
+        # user2 is a member of o1
         org_member = OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user2,
             role=OrganizationMember.Roles.MEMBER,
         )
 
-        project = Project.objects.create(
-            name="the_project",
-            owner=self.organization1,
-            is_public=False,
-        )
+        self.p1.owner = self.o1
+        self.p1.save(update_fields=["owner"])
         # user2 is a collaborator on the project
         ProjectCollaborator.objects.create(
-            project=project,
+            project=self.p1,
             collaborator=self.user2,
             role=ProjectCollaboratorRole.EDITOR,
         )
 
-        self.assertEqual(ProjectCollaborator.objects.filter(project=project).count(), 1)
+        self.assertEqual(ProjectCollaborator.objects.filter(project=self.p1).count(), 1)
 
         org_member.delete()
 
-        self.assertEqual(ProjectCollaborator.objects.filter(project=project).count(), 0)
+        self.assertEqual(ProjectCollaborator.objects.filter(project=self.p1).count(), 0)
 
     def test_created_by_set_to_none_on_user_deletion(self):
         creator = Person.objects.create(username="creator")
         member = Person.objects.create(username="member")
 
         org_member = OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=member,
             role="admin",
             created_by=creator,
@@ -273,16 +261,16 @@ class QfcTestCase(APITestCase):
         self.assertIsNone(org_member.created_by)
 
     def test_admin_can_add_member(self):
-        # Set user2 as member of organization1
+        # Set user2 as member of o1
         OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user2,
             role=OrganizationMember.Roles.MEMBER,
         )
 
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token2.key)
         response = self.client.post(
-            "/api/v1/members/organization1/",
+            "/api/v1/members/o1/",
             {
                 "member": "user3",
                 "role": "member",
@@ -291,14 +279,14 @@ class QfcTestCase(APITestCase):
 
         self.assertFalse(status.is_success(response.status_code))
 
-        # Set user2 as admin of organization1
+        # Set user2 as admin of o1
         obj = OrganizationMember.objects.all()[0]
         obj.role = OrganizationMember.Roles.ADMIN
         obj.save()
 
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token2.key)
         response = self.client.post(
-            "/api/v1/members/organization1/",
+            "/api/v1/members/o1/",
             {
                 "member": "user3",
                 "role": "member",
@@ -309,25 +297,26 @@ class QfcTestCase(APITestCase):
 
     def test_active_users_count(self):
         """Tests billable users calculations."""
-        # Set user1 and user2 as member of organization1
+        # Set u1 and user2 as member of o1
         OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user2,
             role=OrganizationMember.Roles.MEMBER,
         )
         OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user3,
             role=OrganizationMember.Roles.MEMBER,
         )
         OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user4,
             role=OrganizationMember.Roles.MEMBER,
         )
 
         # Create a project owned by the organization
-        project1 = Project.objects.create(name="p1", owner=self.organization1)
+        self.p1.owner = self.o1
+        self.p1.save(update_fields=["owner"])
 
         def _active_users_count(base_date=None):
             """Helper to get count of billable users."""
@@ -342,14 +331,14 @@ class QfcTestCase(APITestCase):
             end_date = base_date.replace(
                 day=calendar.monthrange(base_date.year, base_date.month)[1]
             )
-            return self.organization1.active_users(start_date, end_date).count()
+            return self.o1.active_users(start_date, end_date).count()
 
         # Initially, there is 1 billable user (organization owner)
         self.assertEqual(_active_users_count(), 1)
 
         # user2 creates a job
         Job.objects.create(
-            project=project1,
+            project=self.p1,
             created_by=self.user2,
         )
         # There are 2 billable users (organization owner, user2)
@@ -358,7 +347,7 @@ class QfcTestCase(APITestCase):
         # user2 creates a delta
         Delta.objects.create(
             deltafile_id=uuid.uuid4(),
-            project=project1,
+            project=self.p1,
             content="delta",
             client_id=uuid.uuid4(),
             created_by=self.user2,
@@ -368,7 +357,7 @@ class QfcTestCase(APITestCase):
 
         # user3 creates a job
         Job.objects.create(
-            project=project1,
+            project=self.p1,
             created_by=self.user3,
         )
         # There are 3 billable users (organization owner, user2, user3)
@@ -385,54 +374,50 @@ class QfcTestCase(APITestCase):
 
         # user4 creates a job
         Job.objects.create(
-            project=project1,
+            project=self.p1,
             created_by=self.user4,
         )
         # There are still 3 billable users (organization owner, user2, user4)
         self.assertEqual(_active_users_count(), 3)
 
     def test_memberships_when_owner_changes(self):
-        # Set user2 as admin of organization1
+        # Set user2 as admin of o1
         OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user2,
             role=OrganizationMember.Roles.ADMIN,
         )
 
-        self.organization1.refresh_from_db()
+        self.o1.refresh_from_db()
         members_ids = []
-        for member in OrganizationMember.objects.filter(
-            organization=self.organization1
-        ):
+        for member in OrganizationMember.objects.filter(organization=self.o1):
             members_ids.append(member.member.id)
 
-        # Check that owner user1 is not a member
+        # Check that owner u1 is not a member
         self.assertEqual(len(members_ids), 1)
-        self.assertEqual(self.organization1.organization_owner, self.user1)
-        self.assertNotIn(self.user1.id, members_ids)
+        self.assertEqual(self.o1.organization_owner, self.u1)
+        self.assertNotIn(self.u1.id, members_ids)
         self.assertIn(self.user2.id, members_ids)
 
         # Change organization owner to user2
-        self.organization1.organization_owner = self.user2
-        self.organization1.save()
+        self.o1.organization_owner = self.user2
+        self.o1.save()
 
-        self.organization1.refresh_from_db()
+        self.o1.refresh_from_db()
         members_ids = []
-        for member in OrganizationMember.objects.filter(
-            organization=self.organization1
-        ):
+        for member in OrganizationMember.objects.filter(organization=self.o1):
             members_ids.append(member.member.id)
 
-        # Check that user1 is now a member
+        # Check that u1 is now a member
         self.assertEqual(len(members_ids), 1)
-        self.assertEqual(self.organization1.organization_owner, self.user2)
-        self.assertIn(self.user1.id, members_ids)
+        self.assertEqual(self.o1.organization_owner, self.user2)
+        self.assertIn(self.u1.id, members_ids)
         self.assertNotIn(self.user2.id, members_ids)
 
     def test_create_project_by_role(self):
         def add_organization_member(member, role):
             OrganizationMember.objects.create(
-                organization=self.organization1,
+                organization=self.o1,
                 member=member,
                 role=role,
             )
@@ -444,7 +429,7 @@ class QfcTestCase(APITestCase):
                 "/api/v1/projects/",
                 {
                     "name": project_name,
-                    "owner": "organization1",
+                    "owner": "o1",
                     "is_public": False,
                 },
             )
@@ -458,9 +443,7 @@ class QfcTestCase(APITestCase):
 
             self.assertTrue(status.is_success(response.status_code))
             self.assertTrue(
-                Project.objects.filter(
-                    name=project_name, owner=self.organization1
-                ).exists()
+                Project.objects.filter(name=project_name, owner=self.o1).exists()
             )
 
         with self.subTest(
@@ -474,9 +457,7 @@ class QfcTestCase(APITestCase):
 
             self.assertTrue(status.is_success(response.status_code))
             self.assertTrue(
-                Project.objects.filter(
-                    name=project_name, owner=self.organization1
-                ).exists()
+                Project.objects.filter(name=project_name, owner=self.o1).exists()
             )
 
         with self.subTest(

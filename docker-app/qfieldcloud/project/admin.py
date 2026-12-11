@@ -5,7 +5,7 @@ from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.core.files.storage import storages
 from django.db.models import Count, F, QuerySet
-from django.forms import ModelForm, fields, widgets
+from django.forms import fields, widgets
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 from django.utils.safestring import SafeText
@@ -13,12 +13,17 @@ from django.utils.translation import gettext_lazy as _
 from unfold.contrib.filters.admin import RadioFilter
 from unfold.decorators import action, display
 from unfold.sections import TableSection
-from unfold.widgets import SELECT_CLASSES, UnfoldAdminSelect2Widget
+from unfold.widgets import (
+    SELECT_CLASSES,
+    UnfoldAdminSelect2Widget,
+    UnfoldAdminSelectWidget,
+)
 
 if TYPE_CHECKING:
     from django_stubs_ext import StrOrPromise
 
 from qfieldcloud.core.admin import (
+    QfcBaseModelForm,
     QfcStackedInline,
     QfcTabularInline,
     QFieldCloudModelAdmin,
@@ -433,7 +438,7 @@ class LayerFieldAdmin(QFieldCloudModelAdmin):
         return False
 
 
-class ProjectForm(ModelForm):
+class ProjectForm(QfcBaseModelForm):
     project_files = fields.CharField(
         disabled=True, required=False, widget=ProjectFilesWidget
     )
@@ -455,13 +460,17 @@ class ProjectForm(ModelForm):
         self._init_tag_names_field()
 
         self.fields["file_storage"] = forms.ChoiceField(
-            choices=get_file_storage_choices(), required=True
+            choices=get_file_storage_choices(),
+            required=True,
+            widget=UnfoldAdminSelectWidget(),
         )
         if File.objects.filter(project=self.instance).exists():
             self.fields["file_storage"].disabled = True
 
         self.fields["attachments_file_storage"] = forms.ChoiceField(
-            choices=get_file_storage_choices(), required=True
+            choices=get_file_storage_choices(),
+            required=True,
+            widget=UnfoldAdminSelectWidget(),
         )
         if self.instance.has_attachments_files:
             self.fields["attachments_file_storage"].disabled = True

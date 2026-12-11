@@ -49,7 +49,7 @@ def get_users(
     )
 
     if username:
-        users = User.objects.filter(username__icontains=username)
+        users = User.objects.filter(username__istartswith=username)
     else:
         users = User.objects.all()
 

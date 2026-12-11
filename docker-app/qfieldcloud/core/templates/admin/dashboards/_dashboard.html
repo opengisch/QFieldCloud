@@ -1,7 +1,7 @@
 {% load i18n %}
 <div class="qfc-dashboard-toolbar">
     <span class="qfc-dashboard-toolbar-label">{% trans "Dashboard shows" %}</span>
-    {% include "admin/dashboards/_period_picker.html" with periods=dashboard_periods selected=dashboard_period selected_title=dashboard_period_title %}
+    {% include "admin/dashboards/_period_picker.html" with periods=dashboard_periods selected=dashboard_period %}
 
     {% if refresh %}
         <form method="post" action="{% url 'admin:refresh_dashboards' %}">
@@ -15,9 +15,9 @@
 </div>
 
 <div class="qfc-dashboard">
-    {% for card in dashboard_cards %}
-        <div class="qfc-dashboard-cell" style="--qfc-columns: {{ card.columns }}; --qfc-rows: {{ card.rows }}">
-            {{ card.html }}
+    {% for dashboard_entry in dashboard_entries %}
+        <div class="qfc-dashboard-cell" style="--qfc-columns: {{ dashboard_entry.cols }}; --qfc-rows: {{ dashboard_entry.rows }}">
+            {% render_dashboard_entry dashboard_entry dashboard_period %}
         </div>
     {% endfor %}
 </div>

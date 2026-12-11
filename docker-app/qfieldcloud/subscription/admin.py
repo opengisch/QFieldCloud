@@ -9,6 +9,7 @@ from django.utils.translation import gettext as _
 from unfold.admin import ModelAdmin
 
 from qfieldcloud.core.admin import (
+    QfcBaseModelForm,
     QFieldCloudModelAdmin,
     model_admin_url,
     qfc_admin_site,
@@ -89,7 +90,7 @@ class SubscriptionAccountFormMixin:
         return account
 
 
-class SubscriptionModelForm(SubscriptionAccountFormMixin, forms.ModelForm):
+class SubscriptionModelForm(SubscriptionAccountFormMixin, QfcBaseModelForm):
     class Meta:
         model = Subscription
         fields = "__all__"

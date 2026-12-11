@@ -16,10 +16,12 @@ from qfieldcloud.core.models import (
     ProcessProjectfileJob,
     ProjectCollaborator,
 )
-from qfieldcloud.core.tests.mixins import QfcFilesTestCaseMixin
+from qfieldcloud.core.tests.mixins import (
+    QfcContentFixtureMixin,
+    QfcFilesTestCaseMixin,
+)
 from qfieldcloud.core.tests.utils import (
     set_subscription,
-    setup_subscription_plans,
     testdata_path,
     wait_for_project_ok_status,
 )
@@ -31,16 +33,13 @@ from qfieldcloud.project.utils import projectseed_utils
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
+class QfcTestCase(
+    QfcContentFixtureMixin, QfcFilesTestCaseMixin, APITransactionTestCase
+):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        # Create a user
-        self.u1 = Person.objects.create_user(username="u1", password="abc123")
         self.t1 = AuthToken.objects.get_or_create(user=self.u1)[0]
-
-        # Create a project
-        self.p1 = Project.objects.create(name="p1", is_public=False, owner=self.u1)
 
     def refresh_project(self, project: Project) -> None:
         project.refresh_from_db(
@@ -376,7 +375,8 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
                     {
                         "name": "OpenStreetMap (Standard)",
                         "style": "standard",
-                        "url": "https://tile.openstreetmap.org/%7Bz%7D/%7Bx%7D/%7By%7D.png",
+                        "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                        "provider": "xyz",
                     }
                 ],
                 "xlsform": {
@@ -484,7 +484,8 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
                     {
                         "name": "OpenStreetMap (Standard)",
                         "style": "standard",
-                        "url": "https://tile.openstreetmap.org/%7Bz%7D/%7Bx%7D/%7By%7D.png",
+                        "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                        "provider": "xyz",
                     }
                 ],
                 "xlsform": None,
@@ -826,17 +827,15 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
             self.assertEqual(job.triggered_by_id, self.u1.id)
 
     def test_queue_job_organization_owner_no_triggered_by(self):
-        org_owner = Person.objects.create_user(username="org_owner", password="abc123")
-        org = Organization.objects.create(username="org1", organization_owner=org_owner)
-        project_org = Project.objects.create(
-            name="org_project", is_public=False, owner=org
-        )
+        self.p1.owner = self.o1
+        self.p1.save(update_fields=["owner"])
 
-        jobs = queue_job(project_org, ProcessProjectfileJob)
+        jobs = queue_job(self.p1, ProcessProjectfileJob)
 
         self.assertEqual(len(jobs), 1)
 
         job = jobs[0]
+        org_owner = self.o1.organization_owner
 
         self.assertEqual(job.created_by_id, org_owner.id)
         self.assertEqual(job.triggered_by_id, org_owner.id)

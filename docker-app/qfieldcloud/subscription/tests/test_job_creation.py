@@ -9,10 +9,10 @@ from qfieldcloud.core.models import (
     ApplyJob,
     Job,
     PackageJob,
-    Person,
     ProcessProjectfileJob,
 )
-from qfieldcloud.core.tests.utils import set_subscription, setup_subscription_plans
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
+from qfieldcloud.core.tests.utils import set_subscription
 from qfieldcloud.filestorage.models import File, FileVersion
 from qfieldcloud.project.models import Project
 from qfieldcloud.subscription.exceptions import (
@@ -25,41 +25,35 @@ from qfieldcloud.subscription.models import Subscription
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(APITestCase):
+class QfcTestCase(QfcContentFixtureMixin, APITestCase):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        # Create a user
-        self.user1 = Person.objects.create_user(username="user1", password="abc123")
-        self.token1 = AuthToken.objects.get_or_create(user=self.user1)[0]
-        set_subscription(self.user1, "default_user")
+        self.token1 = AuthToken.objects.get_or_create(user=self.u1)[0]
+        set_subscription(self.u1, "default_user")
 
-        # Create a project
-        self.project1 = Project.objects.create(
-            name="project1", owner=self.user1, description="desc", is_public=False
-        )
         self.job = Job.objects.create(
-            type=Job.Type.PACKAGE, project=self.project1, created_by=self.user1
+            type=Job.Type.PACKAGE, project=self.p1, created_by=self.u1
         )
         self.package_job = PackageJob.objects.create(
-            type=Job.Type.PACKAGE, project=self.project1, created_by=self.user1
+            type=Job.Type.PACKAGE, project=self.p1, created_by=self.u1
         )
         self.processprojectfile_job = ProcessProjectfileJob.objects.create(
             type=Job.Type.PROCESS_PROJECTFILE,
-            project=self.project1,
-            created_by=self.user1,
+            project=self.p1,
+            created_by=self.u1,
         )
         self.delta_apply_job = ApplyJob.objects.create(
             type=Job.Type.DELTA_APPLY,
-            project=self.project1,
-            created_by=self.user1,
+            project=self.p1,
+            created_by=self.u1,
             overwrite_conflicts=True,
         )
 
     def test_create_job_succesfully(self):
         # Test can create all types of jobs successfully
         job = PackageJob.objects.create(
-            type=Job.Type.PACKAGE, project=self.project1, created_by=self.user1
+            type=Job.Type.PACKAGE, project=self.p1, created_by=self.u1
         )
         self.assertEqual(job.status, Job.Status.PENDING)
 
@@ -67,40 +61,40 @@ class QfcTestCase(APITestCase):
 
         processprojectfile_job = ProcessProjectfileJob.objects.create(
             type=Job.Type.PROCESS_PROJECTFILE,
-            project=self.project1,
-            created_by=self.user1,
+            project=self.p1,
+            created_by=self.u1,
         )
         self.assertEqual(processprojectfile_job.status, Job.Status.PENDING)
 
         deltaapply_job = ApplyJob.objects.create(
             type=Job.Type.DELTA_APPLY,
-            project=self.project1,
-            created_by=self.user1,
+            project=self.p1,
+            created_by=self.u1,
             overwrite_conflicts=True,
         )
         self.assertEqual(deltaapply_job.status, Job.Status.PENDING)
 
     def test_create_job_by_inactive_project_owner(self):
-        subscription = self.project1.owner.useraccount.current_subscription
+        subscription = self.p1.owner.useraccount.current_subscription
         subscription.status = Subscription.Status.INACTIVE_DRAFT
         subscription.save()
 
         # Make sure the user is inactive
-        self.assertFalse(self.project1.owner.useraccount.current_subscription.is_active)
+        self.assertFalse(self.p1.owner.useraccount.current_subscription.is_active)
 
         self.check_cannot_create_jobs(InactiveSubscriptionError)
         self.check_can_update_existing_jobs()
 
     def test_create_job_if_project_owner_is_over_quota(self):
-        plan = self.user1.useraccount.current_subscription.plan
+        plan = self.u1.useraccount.current_subscription.plan
         more_bytes_than_plan = (plan.storage_mb * 1000 * 1000) + 1
 
         FileVersion.objects.add_version(
-            project=self.project1,
+            project=self.p1,
             filename="bigfile.name",
             content=ContentFile(b"x" * more_bytes_than_plan, "dummy.name"),
             file_type=File.FileType.PROJECT_FILE,
-            uploaded_by=self.user1,
+            uploaded_by=self.u1,
         )
 
         self.check_cannot_create_jobs(QuotaError)
@@ -114,31 +108,31 @@ class QfcTestCase(APITestCase):
             Project, "has_online_vector_data", new_callable=mock.PropertyMock
         ) as mock_has_online_vector_data:
             mock_has_online_vector_data.return_value = True
-            self.assertTrue(self.project1.has_online_vector_data)
+            self.assertTrue(self.p1.has_online_vector_data)
 
             # Make sure the user's plan does not allow online vector data
             self.assertFalse(
-                self.project1.owner.useraccount.current_subscription.plan.is_external_db_supported
+                self.p1.owner.useraccount.current_subscription.plan.is_external_db_supported
             )
 
             with self.assertRaises(PlanInsufficientError):
                 PackageJob.objects.create(
-                    type=Job.Type.PACKAGE, project=self.project1, created_by=self.user1
+                    type=Job.Type.PACKAGE, project=self.p1, created_by=self.u1
                 )
 
             with self.assertRaises(PlanInsufficientError):
                 ApplyJob.objects.create(
                     type=Job.Type.DELTA_APPLY,
-                    project=self.project1,
-                    created_by=self.user1,
+                    project=self.p1,
+                    created_by=self.u1,
                     overwrite_conflicts=True,
                 )
 
             # Can still create processprojectfile job
             processprojectfile_job = ProcessProjectfileJob.objects.create(
                 type=Job.Type.PROCESS_PROJECTFILE,
-                project=self.project1,
-                created_by=self.user1,
+                project=self.p1,
+                created_by=self.u1,
             )
             self.assertEqual(processprojectfile_job.status, Job.Status.PENDING)
 
@@ -148,20 +142,20 @@ class QfcTestCase(APITestCase):
         # Can still create processprojectfile job
         ProcessProjectfileJob.objects.create(
             type=Job.Type.PROCESS_PROJECTFILE,
-            project=self.project1,
-            created_by=self.user1,
+            project=self.p1,
+            created_by=self.u1,
         )
 
         with self.assertRaises(error):
             PackageJob.objects.create(
-                type=Job.Type.PACKAGE, project=self.project1, created_by=self.user1
+                type=Job.Type.PACKAGE, project=self.p1, created_by=self.u1
             )
 
         with self.assertRaises(error):
             ApplyJob.objects.create(
                 type=Job.Type.DELTA_APPLY,
-                project=self.project1,
-                created_by=self.user1,
+                project=self.p1,
+                created_by=self.u1,
                 overwrite_conflicts=True,
             )
 

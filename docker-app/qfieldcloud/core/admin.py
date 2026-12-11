@@ -66,9 +66,15 @@ from unfold.forms import BaseDialogForm
 from unfold.sites import UnfoldAdminSite
 from unfold.views import ChangeList
 from unfold.widgets import (
+    UnfoldAdminEmailInputWidget,
     UnfoldAdminIntegerFieldWidget,
     UnfoldAdminSelect2Widget,
+    UnfoldAdminSelectMultipleWidget,
     UnfoldAdminSelectWidget,
+    UnfoldAdminTextareaWidget,
+    UnfoldAdminTextInputWidget,
+    UnfoldAdminURLInputWidget,
+    UnfoldBooleanSwitchWidget,
 )
 
 from qfieldcloud.core.admin_dashboards.base import (
@@ -77,12 +83,15 @@ from qfieldcloud.core.admin_dashboards.base import (
     get_dashboard_context,
 )
 from qfieldcloud.core.admin_dashboards.cards import (
-    ActiveUsersCard,
+    ActiveSignInsCard,
     NewJobsCard,
     NewProjectsCard,
     StorageCard,
 )
-from qfieldcloud.core.admin_dashboards.periods_utils import get_period
+from qfieldcloud.core.admin_dashboards.enums import (
+    DEFAULT_DASHBOARD_PERIOD,
+    DashboardPeriod,
+)
 from qfieldcloud.core.models import (
     ApplyJob,
     ApplyJobDelta,
@@ -117,15 +126,57 @@ def get_admin_environment_title_prefix(request: HttpRequest) -> str:
     return f"{settings.ENVIRONMENT.capitalize()} |"
 
 
+UNFOLD_WIDGET_BY_DJANGO_WIDGET: dict[type[widgets.Widget], type[widgets.Widget]] = {
+    widgets.TextInput: UnfoldAdminTextInputWidget,
+    widgets.NumberInput: UnfoldAdminIntegerFieldWidget,
+    widgets.EmailInput: UnfoldAdminEmailInputWidget,
+    widgets.URLInput: UnfoldAdminURLInputWidget,
+    widgets.Textarea: UnfoldAdminTextareaWidget,
+    widgets.CheckboxInput: UnfoldBooleanSwitchWidget,
+    widgets.Select: UnfoldAdminSelectWidget,
+    widgets.SelectMultiple: UnfoldAdminSelectMultipleWidget,
+}
+
+
+class QfcBaseModelForm(ModelForm):
+    """Base model form of the admin, styles the fields declared by hand on the form.
+
+    Unfold styles only the fields the admin builds from the model, the fields declared on the form keep Django's plain widgets.
+    This form swaps every plain Django widget for the matching Unfold widget.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+
+        for field in self.fields.values():
+            django_widget = field.widget
+            unfold_widget_class = UNFOLD_WIDGET_BY_DJANGO_WIDGET.get(
+                type(django_widget)
+            )
+
+            if unfold_widget_class is None:
+                continue
+
+            unfold_widget = unfold_widget_class(attrs=dict(django_widget.attrs))
+
+            for name, value in vars(django_widget).items():
+                if name == "attrs":
+                    continue
+
+                setattr(unfold_widget, name, value)
+
+            field.widget = unfold_widget
+
+
 class QfcAdminSite(UnfoldAdminSite):
     site_header = _("QFieldCloud Admin")
     site_title = _("QFieldCloud Admin")
     index_title = _("QFieldCloud Admin")
 
     dashboard: list[DashboardEntry] = [
-        DashboardEntry(ActiveUsersCard),
-        DashboardEntry(NewProjectsCard, columns=2, rows=2),
-        DashboardEntry(NewJobsCard, columns=2, rows=2),
+        DashboardEntry(ActiveSignInsCard),
+        DashboardEntry(NewProjectsCard, cols=2, rows=2),
+        DashboardEntry(NewJobsCard, cols=2, rows=2),
         DashboardEntry(StorageCard),
     ]
 
@@ -236,7 +287,11 @@ class QfcAdminSite(UnfoldAdminSite):
         messages.success(request, _("Dashboards have been refreshed."))
 
         index_url = reverse("admin:index", current_app=self.name)
-        period = get_period(request.POST)
+
+        try:
+            period = DashboardPeriod(request.POST.get("period"))
+        except ValueError:
+            period = DEFAULT_DASHBOARD_PERIOD
 
         return HttpResponseRedirect(f"{index_url}?period={period}")
 
@@ -1205,7 +1260,7 @@ class PersonAdmin(QFieldCloudModelAdmin):
         )
 
 
-class ProjectSecretForm(ModelForm):
+class ProjectSecretForm(QfcBaseModelForm):
     class Meta:
         model = Secret
         fields = (
@@ -1537,7 +1592,9 @@ class JobAdmin(QFieldCloudModelAdmin):
         self, request: HttpRequest, object_id: str
     ) -> HttpResponse:
         apply_job = ApplyJob.objects.get(id=object_id)
-        deltas_qs = apply_job.deltas_to_apply.all().values_list("content", flat=True)
+        deltas_qs = apply_job.deltas_to_apply.order_by("created_at").values_list(
+            "content", flat=True
+        )
         project_id = apply_job.project_id
         deltafile = delta_utils.generate_deltafile(deltas_qs, project_id)
 

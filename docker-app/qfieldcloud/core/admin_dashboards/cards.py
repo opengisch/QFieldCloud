@@ -1,3 +1,4 @@
+from collections import defaultdict
 from datetime import datetime
 from typing import TypedDict
 
@@ -12,9 +13,8 @@ from qfieldcloud.core.admin_dashboards.base import (
     BarChartSeries,
     StatBreakdownCard,
     StatCard,
-    StatCardContext,
 )
-from qfieldcloud.core.admin_dashboards.periods_utils import get_period_start
+from qfieldcloud.core.admin_dashboards.enums import DashboardPeriod
 from qfieldcloud.core.models import Job, Person, User
 from qfieldcloud.core.templatetags.filters import filesizeformat10
 from qfieldcloud.project.models import Project
@@ -42,52 +42,55 @@ class ActiveUsersStats(TypedDict):
     total: int
     web_login_count: int
     client_type_counts: dict[str, int]
-    project_active_count: int
     computed_at: datetime
 
 
-class ActiveUsersCard(StatCard[ActiveUsersStats]):
-    """The number of users who have used a QFieldCloud client in a given period."""
+class ActiveSignInsCard(StatCard[ActiveUsersStats]):
+    """The active sign-ins for given period."""
 
-    code = "active_users"
-    title = _("Active users")
-    hint = _("Users who have used a QFieldCloud client.")
+    code = "user_signins"
+    title = _("User sign-ins")
+    hint = _("Unique new user sing-ins.")
 
-    def compute_stats(self, period: str | None = None) -> ActiveUsersStats:
+    def compute_stats(self, period: DashboardPeriod) -> ActiveUsersStats:
         now = timezone.now()
-        period_start = get_period_start(period)
+        period_start = now - period.duration
 
-        active_tokens_qs = AuthToken.objects.filter(
-            last_used_at__gte=period_start,
-            client_type__in=AuthToken.INTERACTIVE_CLIENT_TYPES,
-            user__type=User.Type.PERSON,
-            user__is_active=True,
+        # Find all tokens that are from interactive clients (e.g. not qfc `workers``) and still active
+        active_tokens_qs = (
+            AuthToken.objects.values("user", "client_type")
+            .filter(
+                client_type__in=AuthToken.INTERACTIVE_CLIENT_TYPES,
+                user__type=User.Type.PERSON,
+                user__is_active=True,
+            )
+            .filter(
+                Q(last_used_at__gte=period_start)
+                | Q(
+                    last_used_at__isnull=True,
+                    created_at__gte=period_start,
+                )
+            )
         )
 
-        persons_qs = Person.objects.filter(
+        # Find all users that have signed in the Web UI within the period
+        persons_qs = Person.objects.values("user_ptr").filter(
             is_active=True,
+            last_login__gte=period_start,
         )
 
-        signed_in_persons_qs = persons_qs.filter(
-            Q(last_login__gte=period_start)
-            | Q(pk__in=active_tokens_qs.values("user_id"))
-        )
-        total_active_users = signed_in_persons_qs.count()
-
-        project_active_count = signed_in_persons_qs.active(period_start, now).count()
+        # The total are the unique users that used either a token, or signed in the Web UI
+        total_active_users = active_tokens_qs.values("user").union(persons_qs).count()
 
         # web logins only set `User.last_login` and never touch an `AuthToken`, so they need to be counted separately
-        web_login_count = persons_qs.filter(last_login__gte=period_start).count()
-
-        client_type_counts: dict[str, int] = {}
-        for client_type in AuthToken.INTERACTIVE_CLIENT_TYPES:
-            client_type_counts[client_type.value] = 0
+        web_login_count = persons_qs.count()
 
         client_type_rows = (
             active_tokens_qs.order_by()
             .values("client_type")
             .annotate(users_count=Count("user_id", distinct=True))
         )
+        client_type_counts: dict[str, int] = defaultdict(int)
         for row in client_type_rows:
             client_type_counts[row["client_type"]] = row["users_count"]
 
@@ -95,18 +98,18 @@ class ActiveUsersCard(StatCard[ActiveUsersStats]):
             "total": total_active_users,
             "web_login_count": web_login_count,
             "client_type_counts": client_type_counts,
-            "project_active_count": project_active_count,
             "computed_at": now,
         }
 
 
-class ActiveUsersByClientTypeCard(ActiveUsersCard, StatBreakdownCard[ActiveUsersStats]):
-    """The active users of a given period, split by different client types."""
+class ActiveSignInsByClientTypeCard(
+    ActiveSignInsCard, StatBreakdownCard[ActiveUsersStats]
+):
+    """The active sign-ins for given period."""
 
     hint = _(
         "Users who have used a QFieldCloud client. "
         "The total counts each user once, and a user using several clients shows up in multiple rows below. "
-        "Worked on projects counts the users who also have pushed a delta or triggered a job."
     )
 
     def get_counts_by_label(
@@ -122,17 +125,6 @@ class ActiveUsersByClientTypeCard(ActiveUsersCard, StatBreakdownCard[ActiveUsers
             counts_by_label.append((client_type.label, count))
 
         return counts_by_label
-
-    def get_context_data(
-        self, period: str | None, stats: ActiveUsersStats
-    ) -> StatCardContext:
-        context = super().get_context_data(period, stats)
-        context["subvalue_count"] = stats["project_active_count"]
-        context["subvalue_text"] = _("worked on projects ({percent}%)").format(
-            percent=self.get_percent(stats["project_active_count"], stats["total"])
-        )
-
-        return context
 
 
 class NewProjectsCard(BarChartCard):
@@ -179,27 +171,21 @@ class NewJobsCard(BarChartCard):
 
 
 class StorageStats(TypedDict):
-    """The stats of the storage card.
-
-    Attributes:
-        project_files_bytes: the sum of `Project.file_storage_bytes`
-        computed_at: when the stats were computed
-    """
-
     project_files_bytes: int
     computed_at: datetime
 
 
 class StorageCard(StatCard[StorageStats]):
-    """The size of every version of all project files."""
+    """Total size of all projects, no period filter."""
 
     code = "storage"
     title = _("Total project storage")
-    hint = _("The size of every version of all project files.")
+    hint = _(
+        "Total size of all projects. Includes all file versions for all project files."
+    )
     uses_period = False
 
-    def compute_stats(self, period: str | None = None) -> StorageStats:
-        """Sums the size of the project files, ignoring the cache."""
+    def compute_stats(self, _period: DashboardPeriod) -> StorageStats:
         project_files_bytes = Project.objects.aggregate(
             total=Sum("file_storage_bytes", default=0)
         )["total"]

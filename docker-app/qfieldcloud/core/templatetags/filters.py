@@ -1,8 +1,11 @@
 from django import template
 from django.utils import formats
 from django.utils.html import avoid_wrapping
+from django.utils.safestring import SafeString
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
+from qfieldcloud.core.admin_dashboards.base import DashboardEntry
+from qfieldcloud.core.admin_dashboards.enums import DashboardPeriod
 
 register = template.Library()
 
@@ -78,3 +81,12 @@ def smooth_timedelta(timedeltaobj):
         time_str += _(" {} seconds").format(int(secs))
 
     return time_str
+
+
+@register.simple_tag
+def render_dashboard_entry(
+    dashboard_entry: DashboardEntry, period: DashboardPeriod
+) -> SafeString:
+    card = dashboard_entry.card()
+
+    return card.render(period)

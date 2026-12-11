@@ -9,18 +9,18 @@ from django.utils.timezone import now
 from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.authentication.models import AuthToken
-from qfieldcloud.core.models import Organization, Person, Team
-from qfieldcloud.core.tests.utils import setup_subscription_plans
+from qfieldcloud.core.models import Person, Team
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(APITransactionTestCase):
+class QfcTestCase(QfcContentFixtureMixin, APITransactionTestCase):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        # Create a user
-        self.user1 = Person.objects.create_user(username="user1", password="abc123")
+        self.u1.set_password("abc123")
+        self.u1.save(update_fields=["password"])
 
     def assertTokenMatch(self, token, payload, force_avatar_check: bool = False):  # noqa: N802
         expires_at = payload.pop("expires_at")
@@ -65,8 +65,8 @@ class QfcTestCase(APITransactionTestCase):
         return response
 
     def test_login_logout(self):
-        response = self.login("user1", "abc123")
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        response = self.login("u1", "abc123")
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertEqual(len(tokens), 1)
         self.assertTokenMatch(tokens[0], response.json())
@@ -77,7 +77,7 @@ class QfcTestCase(APITransactionTestCase):
 
         # logout
         response = self.client.post("/api/v1/auth/logout/")
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertEqual(response.status_code, 200)
 
@@ -85,27 +85,26 @@ class QfcTestCase(APITransactionTestCase):
         self.assertLess(tokens[0].expires_at, now())
 
     def test_login_case_insensitive(self):
-        response = self.login("user1", "abc123")
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        response = self.login("u1", "abc123")
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertEqual(len(tokens), 1)
         self.assertTokenMatch(tokens[0], response.json())
         self.assertGreater(tokens[0].expires_at, now())
 
-        response = self.login("USER1", "abc123")
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        response = self.login("U1", "abc123")
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertEqual(len(tokens), 2)
         self.assertTokenMatch(tokens[0], response.json())
         self.assertGreater(tokens[0].expires_at, now())
 
     def test_login_with_avatar(self):
-        u2 = Person.objects.create_user(username="u2", password="u2")
-        u2.useraccount.avatar = ContentFile("<svg />", "avatar.svg")
-        u2.useraccount.save(update_fields=["avatar"])
+        self.u1.useraccount.avatar = ContentFile("<svg />", "avatar.svg")
+        self.u1.useraccount.save(update_fields=["avatar"])
 
-        response = self.login("u2", "u2")
-        tokens = u2.auth_tokens.order_by("-created_at").all()
+        response = self.login("u1", "abc123")
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertEqual(len(tokens), 1)
         self.assertTokenMatch(tokens[0], response.json(), force_avatar_check=True)
@@ -113,15 +112,15 @@ class QfcTestCase(APITransactionTestCase):
 
     def test_multiple_logins(self):
         # first single active token login
-        response = self.login("user1", "abc123", "Mozilla/5.0 QGIS/32203")
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        response = self.login("u1", "abc123", "Mozilla/5.0 QGIS/32203")
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertEqual(len(tokens), 1)
         self.assertTokenMatch(tokens[0], response.json())
 
         # second single active token login
-        response = self.login("user1", "abc123", "Mozilla/5.0 QGIS/32203")
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        response = self.login("u1", "abc123", "Mozilla/5.0 QGIS/32203")
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertEqual(len(tokens), 2)
         self.assertTokenMatch(tokens[0], response.json())
@@ -130,15 +129,15 @@ class QfcTestCase(APITransactionTestCase):
         self.assertLess(tokens[1].expires_at, now())
 
         # first single active token login
-        response = self.login("user1", "abc123", "sdk|py|dev python-requests|2.26.0")
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        response = self.login("u1", "abc123", "sdk|py|dev python-requests|2.26.0")
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertEqual(len(tokens), 3)
         self.assertTokenMatch(tokens[0], response.json())
 
         # second single active token login
-        response = self.login("user1", "abc123", "sdk|py|dev python-requests|2.26.0")
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        response = self.login("u1", "abc123", "sdk|py|dev python-requests|2.26.0")
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertEqual(len(tokens), 4)
         self.assertTokenMatch(tokens[0], response.json())
@@ -147,14 +146,16 @@ class QfcTestCase(APITransactionTestCase):
         self.assertGreater(tokens[1].expires_at, now())
 
     def test_login_with_session_case_insensitive(self):
-        u2 = Person.objects.create_user(username="u2", password="p2", is_staff=True)
+        self.u1.is_staff = True
+        self.u1.set_password("password2")
+        self.u1.save(update_fields=["is_staff", "password"])
 
         self.login_url = reverse(settings.LOGIN_URL)
 
         response = self.client.post(
             self.login_url,
             {
-                "login": "U2",
+                "login": "U1",
                 "password": "i_am_wrong",
             },
             follow=True,
@@ -171,91 +172,88 @@ class QfcTestCase(APITransactionTestCase):
         response = self.client.post(
             self.login_url,
             {
-                "login": "U2",
-                "password": "p2",
+                "login": "U1",
+                "password": "password2",
             },
             follow=True,
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(self.client.session["_auth_user_id"], str(u2.id))
+        self.assertEqual(self.client.session["_auth_user_id"], str(self.u1.id))
 
     def test_case_insensitive_username_uniqueness(self):
         with self.assertRaises(django.db.utils.IntegrityError):
-            Person.objects.create_user(username="USER1", password="abc123")
+            Person.objects.create_user(username="U1", password="abc123")
 
-        with self.assertRaises(django.db.utils.IntegrityError):
-            Person.objects.create_user(username="uSeR1", password="abc123")
-
-        users = Person.objects.filter(username__iexact="user1")
+        users = Person.objects.filter(username__iexact="u1")
         self.assertEqual(users.count(), 1)
 
     def test_client_type(self):
         # QFIELDSYNC login
-        response = self.login("user1", "abc123", "Mozilla/5.0 QGIS/32203")
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        response = self.login("u1", "abc123", "Mozilla/5.0 QGIS/32203")
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertTokenMatch(tokens[0], response.json())
         self.assertEqual(tokens[0].client_type, AuthToken.ClientType.QFIELDSYNC)
 
         response = self.login(
-            "user1", "abc123", "Mozilla/5.0 QGIS/32400/Ubuntu 20.04.4 LTS"
+            "u1", "abc123", "Mozilla/5.0 QGIS/32400/Ubuntu 20.04.4 LTS"
         )
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertTokenMatch(tokens[0], response.json())
         self.assertEqual(tokens[0].client_type, AuthToken.ClientType.QFIELDSYNC)
 
         # SDK login
-        response = self.login("user1", "abc123", "sdk|py|dev python-requests|2.26.0")
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        response = self.login("u1", "abc123", "sdk|py|dev python-requests|2.26.0")
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertTokenMatch(tokens[0], response.json())
         self.assertEqual(tokens[0].client_type, AuthToken.ClientType.SDK)
 
         # BROWSER login
         response = self.login(
-            "user1",
+            "u1",
             "abc123",
             "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:97.0) Gecko/20100101 Firefox/97.0",
         )
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertTokenMatch(tokens[0], response.json())
         self.assertEqual(tokens[0].client_type, AuthToken.ClientType.BROWSER)
 
         response = self.login(
-            "user1",
+            "u1",
             "abc123",
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/98.0.4758.105 Safari/537.36",
         )
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertTokenMatch(tokens[0], response.json())
         self.assertEqual(tokens[0].client_type, AuthToken.ClientType.BROWSER)
 
         # QFIELD login
         response = self.login(
-            "user1",
+            "u1",
             "abc123",
             "qfield|1.0.0|local - dev|3515ce8cba0f0e0abb92e06bf30a00531810656f| QGIS/31900",
         )
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertTokenMatch(tokens[0], response.json())
         self.assertEqual(tokens[0].client_type, AuthToken.ClientType.QFIELD)
 
         # UNKNOWN login
-        response = self.login("user1", "abc123", "Слава Україні!")
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        response = self.login("u1", "abc123", "Слава Україні!")
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertTokenMatch(tokens[0], response.json())
         self.assertEqual(tokens[0].client_type, AuthToken.ClientType.UNKNOWN)
 
     def test_last_used_at(self):
-        response = self.login("user1", "abc123")
+        response = self.login("u1", "abc123")
 
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertEqual(len(tokens), 1)
         self.assertTokenMatch(tokens[0], response.json())
@@ -265,42 +263,40 @@ class QfcTestCase(APITransactionTestCase):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + tokens[0].key)
 
         # first token usage
-        response = self.client.get(f"/api/v1/users/{self.user1.username}/")
+        response = self.client.get(f"/api/v1/users/{self.u1.username}/")
 
         self.assertEqual(response.status_code, 200)
 
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
         first_used_at = tokens[0].last_used_at
 
         self.assertEqual(len(tokens), 1)
 
         # second token usage
-        response = self.client.get(f"/api/v1/users/{self.user1.username}/")
+        response = self.client.get(f"/api/v1/users/{self.u1.username}/")
 
         self.assertEqual(response.status_code, 200)
 
-        tokens = self.user1.auth_tokens.order_by("-created_at").all()
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
         second_used_at = tokens[0].last_used_at
 
         self.assertEqual(len(tokens), 1)
         self.assertLess(first_used_at, second_used_at)
 
     def test_login_users_only(self):
-        u1 = Person.objects.create_user(username="u1", password="abc123")
-        o1 = Organization.objects.create_user(
-            username="o1", password="abc123", organization_owner=u1
-        )
+        self.o1.set_password("abc123")
+        self.o1.save(update_fields=["password"])
         t1 = Team.objects.create_user(
-            username="@o1/t1", password="abc123", team_organization=o1
+            username="@o1/t1", password="abc123", team_organization=self.o1
         )
 
         # regular users can login
         response = self.login("u1", "abc123", success=True)
 
-        tokens = u1.auth_tokens.order_by("-created_at").all()
+        tokens = self.u1.auth_tokens.order_by("-created_at").all()
 
         self.assertEqual(len(tokens), 1)
-        self.assertEqual(o1.auth_tokens.order_by("-created_at").count(), 0)
+        self.assertEqual(self.o1.auth_tokens.order_by("-created_at").count(), 0)
         self.assertEqual(t1.auth_tokens.order_by("-created_at").count(), 0)
         self.assertTokenMatch(tokens[0], response.json())
         self.assertIsNone(tokens[0].last_used_at)
@@ -308,8 +304,8 @@ class QfcTestCase(APITransactionTestCase):
         # organizations cannot login
         response = self.login("o1", "abc123", success=False)
 
-        self.assertEqual(u1.auth_tokens.order_by("-created_at").count(), 1)
-        self.assertEqual(o1.auth_tokens.order_by("-created_at").count(), 0)
+        self.assertEqual(self.u1.auth_tokens.order_by("-created_at").count(), 1)
+        self.assertEqual(self.o1.auth_tokens.order_by("-created_at").count(), 0)
         self.assertEqual(t1.auth_tokens.order_by("-created_at").count(), 0)
         self.assertEqual(
             response.json(),
@@ -319,8 +315,8 @@ class QfcTestCase(APITransactionTestCase):
         # teams cannot login
         response = self.login("t1", "abc123", success=False)
 
-        self.assertEqual(u1.auth_tokens.order_by("-created_at").count(), 1)
-        self.assertEqual(o1.auth_tokens.order_by("-created_at").count(), 0)
+        self.assertEqual(self.u1.auth_tokens.order_by("-created_at").count(), 1)
+        self.assertEqual(self.o1.auth_tokens.order_by("-created_at").count(), 0)
         self.assertEqual(t1.auth_tokens.order_by("-created_at").count(), 0)
         self.assertEqual(
             response.json(),

@@ -6,12 +6,12 @@ from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.models import (
-    Organization,
     OrganizationMember,
     Person,
     Team,
 )
-from qfieldcloud.core.tests.utils import set_subscription, setup_subscription_plans
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
+from qfieldcloud.core.tests.utils import set_subscription
 from qfieldcloud.project.enums import ProjectCollaboratorRole, ProjectRoleOrigins
 from qfieldcloud.project.models import Project
 from qfieldcloud.subscription.exceptions import ReachedMaxOrganizationMembersError
@@ -20,13 +20,10 @@ from qfieldcloud.subscription.models import Subscription
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(APITransactionTestCase):
+class QfcTestCase(QfcContentFixtureMixin, APITransactionTestCase):
     def _login(self, user):
         token = AuthToken.objects.get_or_create(user=user)[0]
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {token}")
-
-    def setUp(self):
-        setup_subscription_plans()
 
     def assertProjectRole(  # noqa: N802
         self,
@@ -67,7 +64,6 @@ class QfcTestCase(APITransactionTestCase):
         self.assertEqual(p.user_role_is_valid, is_valid)
 
     def test_max_premium_collaborators_per_private_project(self):
-        u1 = Person.objects.create(username="u1")
         u2 = Person.objects.create(username="u2")
         u3 = Person.objects.create(username="u3")
         u4 = Person.objects.create(username="u4")
@@ -76,61 +72,75 @@ class QfcTestCase(APITransactionTestCase):
         u7 = Person.objects.create(username="u7")
         u8 = Person.objects.create(username="u8")
 
-        org01 = Organization.objects.create(username="org01", organization_owner=u1)
-        subscription = org01.useraccount.current_subscription
-        set_subscription(org01, is_premium=True)
+        subscription = self.o1.useraccount.current_subscription
+        set_subscription(self.o1, is_premium=True)
         subscription.save()
-        org01.members.create(member=u2, role=OrganizationMember.Roles.ADMIN)
-        org01.members.create(member=u3, role=OrganizationMember.Roles.MEMBER)
-        org01.members.create(member=u4, role=OrganizationMember.Roles.MEMBER)
-        org01.members.create(member=u5, role=OrganizationMember.Roles.MEMBER)
-        org01.members.create(member=u6, role=OrganizationMember.Roles.MEMBER)
-        org01.members.create(member=u7, role=OrganizationMember.Roles.MEMBER)
-        org01.members.create(member=u8, role=OrganizationMember.Roles.MEMBER)
+        self.o1.members.create(member=u2, role=OrganizationMember.Roles.ADMIN)
+        self.o1.members.create(member=u3, role=OrganizationMember.Roles.MEMBER)
+        self.o1.members.create(member=u4, role=OrganizationMember.Roles.MEMBER)
+        self.o1.members.create(member=u5, role=OrganizationMember.Roles.MEMBER)
+        self.o1.members.create(member=u6, role=OrganizationMember.Roles.MEMBER)
+        self.o1.members.create(member=u7, role=OrganizationMember.Roles.MEMBER)
+        self.o1.members.create(member=u8, role=OrganizationMember.Roles.MEMBER)
 
-        p1 = Project.objects.create(name="p1", owner=org01)
+        self.p1.owner = self.o1
+        self.p1.save(update_fields=["owner"])
 
         self.assertProjectRole(
-            p1, u1, ProjectCollaboratorRole.ADMIN, ProjectRoleOrigins.ORGANIZATIONOWNER
+            self.p1,
+            self.u1,
+            ProjectCollaboratorRole.ADMIN,
+            ProjectRoleOrigins.ORGANIZATIONOWNER,
         )
         self.assertProjectRole(
-            p1, u2, ProjectCollaboratorRole.ADMIN, ProjectRoleOrigins.ORGANIZATIONADMIN
+            self.p1,
+            u2,
+            ProjectCollaboratorRole.ADMIN,
+            ProjectRoleOrigins.ORGANIZATIONADMIN,
         )
-        self.assertProjectRole(p1, u3, None, None)
-        self.assertProjectRole(p1, u4, None, None)
-        self.assertProjectRole(p1, u5, None, None)
-        self.assertProjectRole(p1, u6, None, None)
-        self.assertProjectRole(p1, u7, None, None)
-        self.assertProjectRole(p1, u8, None, None)
+        self.assertProjectRole(self.p1, u3, None, None)
+        self.assertProjectRole(self.p1, u4, None, None)
+        self.assertProjectRole(self.p1, u5, None, None)
+        self.assertProjectRole(self.p1, u6, None, None)
+        self.assertProjectRole(self.p1, u7, None, None)
+        self.assertProjectRole(self.p1, u8, None, None)
 
         # plan.max_premium_collaborators_per_private_project=-1 => add unlimited collaborators
         subscription.regular_plan.max_premium_collaborators_per_private_project = -1
         subscription.regular_plan.save()
 
         # adding an org admin user as project reader collaborator should not affect their admin rights
-        p1.collaborators.create(collaborator=u2, role=ProjectCollaboratorRole.READER)
+        self.p1.collaborators.create(
+            collaborator=u2, role=ProjectCollaboratorRole.READER
+        )
 
         self.assertProjectRole(
-            p1, u1, ProjectCollaboratorRole.ADMIN, ProjectRoleOrigins.ORGANIZATIONOWNER
+            self.p1,
+            self.u1,
+            ProjectCollaboratorRole.ADMIN,
+            ProjectRoleOrigins.ORGANIZATIONOWNER,
         )
         self.assertProjectRole(
-            p1, u2, ProjectCollaboratorRole.ADMIN, ProjectRoleOrigins.ORGANIZATIONADMIN
+            self.p1,
+            u2,
+            ProjectCollaboratorRole.ADMIN,
+            ProjectRoleOrigins.ORGANIZATIONADMIN,
         )
-        self.assertProjectRole(p1, u3, None, None)
-        self.assertProjectRole(p1, u4, None, None)
-        self.assertProjectRole(p1, u5, None, None)
-        self.assertProjectRole(p1, u6, None, None)
-        self.assertProjectRole(p1, u7, None, None)
-        self.assertProjectRole(p1, u8, None, None)
+        self.assertProjectRole(self.p1, u3, None, None)
+        self.assertProjectRole(self.p1, u4, None, None)
+        self.assertProjectRole(self.p1, u5, None, None)
+        self.assertProjectRole(self.p1, u6, None, None)
+        self.assertProjectRole(self.p1, u7, None, None)
+        self.assertProjectRole(self.p1, u8, None, None)
 
         # add collaborators via teams
-        t_01 = Team.objects.create(username="@org01/t_01", team_organization=org01)
-        t_02 = Team.objects.create(username="@org01/t_02", team_organization=org01)
-        t_03 = Team.objects.create(username="@org01/t_03", team_organization=org01)
-        t_04 = Team.objects.create(username="@org01/t_04", team_organization=org01)
-        t_05 = Team.objects.create(username="@org01/t_05", team_organization=org01)
+        t_01 = Team.objects.create(username="@org01/t_01", team_organization=self.o1)
+        t_02 = Team.objects.create(username="@org01/t_02", team_organization=self.o1)
+        t_03 = Team.objects.create(username="@org01/t_03", team_organization=self.o1)
+        t_04 = Team.objects.create(username="@org01/t_04", team_organization=self.o1)
+        t_05 = Team.objects.create(username="@org01/t_05", team_organization=self.o1)
 
-        t_01.members.create(member=u1)
+        t_01.members.create(member=self.u1)
         t_01.members.create(member=u2)
         t_01.members.create(member=u3)
         t_02.members.create(member=u4)
@@ -138,309 +148,348 @@ class QfcTestCase(APITransactionTestCase):
         t_04.members.create(member=u6)
         t_05.members.create(member=u7)
 
-        p1.collaborators.create(collaborator=t_01, role=ProjectCollaboratorRole.READER)
-        p1.collaborators.create(
+        self.p1.collaborators.create(
+            collaborator=t_01, role=ProjectCollaboratorRole.READER
+        )
+        self.p1.collaborators.create(
             collaborator=t_02, role=ProjectCollaboratorRole.REPORTER
         )
-        p1.collaborators.create(collaborator=t_03, role=ProjectCollaboratorRole.EDITOR)
-        p1.collaborators.create(collaborator=t_04, role=ProjectCollaboratorRole.MANAGER)
-        p1.collaborators.create(collaborator=t_05, role=ProjectCollaboratorRole.ADMIN)
+        self.p1.collaborators.create(
+            collaborator=t_03, role=ProjectCollaboratorRole.EDITOR
+        )
+        self.p1.collaborators.create(
+            collaborator=t_04, role=ProjectCollaboratorRole.MANAGER
+        )
+        self.p1.collaborators.create(
+            collaborator=t_05, role=ProjectCollaboratorRole.ADMIN
+        )
 
         self.assertProjectRole(
-            p1, u1, ProjectCollaboratorRole.ADMIN, ProjectRoleOrigins.ORGANIZATIONOWNER
+            self.p1,
+            self.u1,
+            ProjectCollaboratorRole.ADMIN,
+            ProjectRoleOrigins.ORGANIZATIONOWNER,
         )
         self.assertProjectRole(
-            p1, u2, ProjectCollaboratorRole.ADMIN, ProjectRoleOrigins.ORGANIZATIONADMIN
+            self.p1,
+            u2,
+            ProjectCollaboratorRole.ADMIN,
+            ProjectRoleOrigins.ORGANIZATIONADMIN,
         )
         self.assertProjectRole(
-            p1, u3, ProjectCollaboratorRole.READER, ProjectRoleOrigins.TEAMMEMBER
+            self.p1, u3, ProjectCollaboratorRole.READER, ProjectRoleOrigins.TEAMMEMBER
         )
         self.assertProjectRole(
-            p1, u4, ProjectCollaboratorRole.REPORTER, ProjectRoleOrigins.TEAMMEMBER
+            self.p1, u4, ProjectCollaboratorRole.REPORTER, ProjectRoleOrigins.TEAMMEMBER
         )
         self.assertProjectRole(
-            p1, u5, ProjectCollaboratorRole.EDITOR, ProjectRoleOrigins.TEAMMEMBER
+            self.p1, u5, ProjectCollaboratorRole.EDITOR, ProjectRoleOrigins.TEAMMEMBER
         )
         self.assertProjectRole(
-            p1, u6, ProjectCollaboratorRole.MANAGER, ProjectRoleOrigins.TEAMMEMBER
+            self.p1, u6, ProjectCollaboratorRole.MANAGER, ProjectRoleOrigins.TEAMMEMBER
         )
         self.assertProjectRole(
-            p1, u7, ProjectCollaboratorRole.ADMIN, ProjectRoleOrigins.TEAMMEMBER
+            self.p1, u7, ProjectCollaboratorRole.ADMIN, ProjectRoleOrigins.TEAMMEMBER
         )
-        self.assertProjectRole(p1, u8, None, None)
+        self.assertProjectRole(self.p1, u8, None, None)
 
         # add more collaborators
-        p1.collaborators.create(collaborator=u3, role=ProjectCollaboratorRole.READER)
-        p1.collaborators.create(collaborator=u4, role=ProjectCollaboratorRole.REPORTER)
-        p1.collaborators.create(collaborator=u5, role=ProjectCollaboratorRole.EDITOR)
-        p1.collaborators.create(collaborator=u6, role=ProjectCollaboratorRole.MANAGER)
-        p1.collaborators.create(collaborator=u7, role=ProjectCollaboratorRole.ADMIN)
+        self.p1.collaborators.create(
+            collaborator=u3, role=ProjectCollaboratorRole.READER
+        )
+        self.p1.collaborators.create(
+            collaborator=u4, role=ProjectCollaboratorRole.REPORTER
+        )
+        self.p1.collaborators.create(
+            collaborator=u5, role=ProjectCollaboratorRole.EDITOR
+        )
+        self.p1.collaborators.create(
+            collaborator=u6, role=ProjectCollaboratorRole.MANAGER
+        )
+        self.p1.collaborators.create(
+            collaborator=u7, role=ProjectCollaboratorRole.ADMIN
+        )
 
         self.assertProjectRole(
-            p1, u1, ProjectCollaboratorRole.ADMIN, ProjectRoleOrigins.ORGANIZATIONOWNER
+            self.p1,
+            self.u1,
+            ProjectCollaboratorRole.ADMIN,
+            ProjectRoleOrigins.ORGANIZATIONOWNER,
         )
         self.assertProjectRole(
-            p1, u2, ProjectCollaboratorRole.ADMIN, ProjectRoleOrigins.ORGANIZATIONADMIN
+            self.p1,
+            u2,
+            ProjectCollaboratorRole.ADMIN,
+            ProjectRoleOrigins.ORGANIZATIONADMIN,
         )
         self.assertProjectRole(
-            p1, u3, ProjectCollaboratorRole.READER, ProjectRoleOrigins.COLLABORATOR
+            self.p1, u3, ProjectCollaboratorRole.READER, ProjectRoleOrigins.COLLABORATOR
         )
         self.assertProjectRole(
-            p1, u4, ProjectCollaboratorRole.REPORTER, ProjectRoleOrigins.COLLABORATOR
+            self.p1,
+            u4,
+            ProjectCollaboratorRole.REPORTER,
+            ProjectRoleOrigins.COLLABORATOR,
         )
         self.assertProjectRole(
-            p1, u5, ProjectCollaboratorRole.EDITOR, ProjectRoleOrigins.COLLABORATOR
+            self.p1, u5, ProjectCollaboratorRole.EDITOR, ProjectRoleOrigins.COLLABORATOR
         )
         self.assertProjectRole(
-            p1, u6, ProjectCollaboratorRole.MANAGER, ProjectRoleOrigins.COLLABORATOR
+            self.p1,
+            u6,
+            ProjectCollaboratorRole.MANAGER,
+            ProjectRoleOrigins.COLLABORATOR,
         )
         self.assertProjectRole(
-            p1, u7, ProjectCollaboratorRole.ADMIN, ProjectRoleOrigins.COLLABORATOR
+            self.p1, u7, ProjectCollaboratorRole.ADMIN, ProjectRoleOrigins.COLLABORATOR
         )
-        self.assertProjectRole(p1, u8, None, None)
+        self.assertProjectRole(self.p1, u8, None, None)
 
         # plan.max_premium_collaborators_per_private_project=0
         subscription.regular_plan.max_premium_collaborators_per_private_project = 0
         subscription.regular_plan.save()
         self.assertProjectRole(
-            p1,
-            u1,
+            self.p1,
+            self.u1,
             ProjectCollaboratorRole.ADMIN,
             ProjectRoleOrigins.ORGANIZATIONOWNER,
             False,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u2,
             ProjectCollaboratorRole.ADMIN,
             ProjectRoleOrigins.ORGANIZATIONADMIN,
             False,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u3,
             ProjectCollaboratorRole.READER,
             ProjectRoleOrigins.COLLABORATOR,
             False,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u4,
             ProjectCollaboratorRole.REPORTER,
             ProjectRoleOrigins.COLLABORATOR,
             False,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u5,
             ProjectCollaboratorRole.EDITOR,
             ProjectRoleOrigins.COLLABORATOR,
             False,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u6,
             ProjectCollaboratorRole.MANAGER,
             ProjectRoleOrigins.COLLABORATOR,
             False,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u7,
             ProjectCollaboratorRole.ADMIN,
             ProjectRoleOrigins.COLLABORATOR,
             False,
         )
-        self.assertProjectRole(p1, u8, None, None)
+        self.assertProjectRole(self.p1, u8, None, None)
 
         # plan.max_premium_collaborators_per_private_project=6
         subscription.regular_plan.max_premium_collaborators_per_private_project = 6
         subscription.regular_plan.save()
         self.assertProjectRole(
-            p1,
-            u1,
+            self.p1,
+            self.u1,
             ProjectCollaboratorRole.ADMIN,
             ProjectRoleOrigins.ORGANIZATIONOWNER,
             True,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u2,
             ProjectCollaboratorRole.ADMIN,
             ProjectRoleOrigins.ORGANIZATIONADMIN,
             True,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u3,
             ProjectCollaboratorRole.READER,
             ProjectRoleOrigins.COLLABORATOR,
             True,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u4,
             ProjectCollaboratorRole.REPORTER,
             ProjectRoleOrigins.COLLABORATOR,
             True,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u5,
             ProjectCollaboratorRole.EDITOR,
             ProjectRoleOrigins.COLLABORATOR,
             True,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u6,
             ProjectCollaboratorRole.MANAGER,
             ProjectRoleOrigins.COLLABORATOR,
             True,
         )
         self.assertProjectRole(
-            p1, u7, ProjectCollaboratorRole.ADMIN, ProjectRoleOrigins.COLLABORATOR, True
+            self.p1,
+            u7,
+            ProjectCollaboratorRole.ADMIN,
+            ProjectRoleOrigins.COLLABORATOR,
+            True,
         )
-        self.assertProjectRole(p1, u8, None, None)
+        self.assertProjectRole(self.p1, u8, None, None)
 
         # plan.max_premium_collaborators_per_private_project=6 and is_public=True
         subscription.regular_plan.max_premium_collaborators_per_private_project = 0
         subscription.regular_plan.save()
         self.assertProjectRole(
-            p1,
-            u1,
+            self.p1,
+            self.u1,
             ProjectCollaboratorRole.ADMIN,
             ProjectRoleOrigins.ORGANIZATIONOWNER,
             False,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u2,
             ProjectCollaboratorRole.ADMIN,
             ProjectRoleOrigins.ORGANIZATIONADMIN,
             False,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u3,
             ProjectCollaboratorRole.READER,
             ProjectRoleOrigins.COLLABORATOR,
             False,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u4,
             ProjectCollaboratorRole.REPORTER,
             ProjectRoleOrigins.COLLABORATOR,
             False,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u5,
             ProjectCollaboratorRole.EDITOR,
             ProjectRoleOrigins.COLLABORATOR,
             False,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u6,
             ProjectCollaboratorRole.MANAGER,
             ProjectRoleOrigins.COLLABORATOR,
             False,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u7,
             ProjectCollaboratorRole.ADMIN,
             ProjectRoleOrigins.COLLABORATOR,
             False,
         )
-        self.assertProjectRole(p1, u8, None, None)
-        p1.is_public = True
-        p1.save()
+        self.assertProjectRole(self.p1, u8, None, None)
+        self.p1.is_public = True
+        self.p1.save()
         self.assertProjectRole(
-            p1,
-            u1,
+            self.p1,
+            self.u1,
             ProjectCollaboratorRole.ADMIN,
             ProjectRoleOrigins.ORGANIZATIONOWNER,
             True,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u2,
             ProjectCollaboratorRole.ADMIN,
             ProjectRoleOrigins.ORGANIZATIONADMIN,
             True,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u3,
             ProjectCollaboratorRole.READER,
             ProjectRoleOrigins.COLLABORATOR,
             True,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u4,
             ProjectCollaboratorRole.REPORTER,
             ProjectRoleOrigins.COLLABORATOR,
             True,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u5,
             ProjectCollaboratorRole.EDITOR,
             ProjectRoleOrigins.COLLABORATOR,
             True,
         )
         self.assertProjectRole(
-            p1,
+            self.p1,
             u6,
             ProjectCollaboratorRole.MANAGER,
             ProjectRoleOrigins.COLLABORATOR,
             True,
         )
         self.assertProjectRole(
-            p1, u7, ProjectCollaboratorRole.ADMIN, ProjectRoleOrigins.COLLABORATOR, True
+            self.p1,
+            u7,
+            ProjectCollaboratorRole.ADMIN,
+            ProjectRoleOrigins.COLLABORATOR,
+            True,
         )
         self.assertProjectRole(
-            p1, u8, ProjectCollaboratorRole.READER, ProjectRoleOrigins.PUBLIC, True
+            self.p1, u8, ProjectCollaboratorRole.READER, ProjectRoleOrigins.PUBLIC, True
         )
 
     def test_max_organization_members(self):
         """Test quotas."""
-        u1 = Person.objects.create(username="u1")
         u2 = Person.objects.create(username="u2")
         u3 = Person.objects.create(username="u3")
         u4 = Person.objects.create(username="u4")
-        self._login(u1)
-
-        o = Organization.objects.create(username="o1", organization_owner=u1)
+        self._login(self.u1)
 
         # the unlimited plan, we can add as much members as we want
-        set_subscription(o, "minus1", max_organization_members=-1)
-        OrganizationMember.objects.create(member=u2, organization=o)
-        OrganizationMember.objects.create(member=u3, organization=o)
+        set_subscription(self.o1, "minus1", max_organization_members=-1)
+        OrganizationMember.objects.create(member=u2, organization=self.o1)
+        OrganizationMember.objects.create(member=u3, organization=self.o1)
 
         # the limited plan allows maximum of 1 member, but there are 3 already
-        set_subscription(o, "plus1", max_organization_members=1)
+        set_subscription(self.o1, "plus1", max_organization_members=1)
 
         # cannot add a new member
         with self.assertRaisesMessage(
             ValidationError,
             "Cannot add new organization members, the subscription limit of maximum 1 member(s) has been reached.",
         ):
-            OrganizationMember.objects.create(member=u4, organization=o)
+            OrganizationMember.objects.create(member=u4, organization=self.o1)
 
     def test_max_organization_members_raises_when_adding_new_member_over_limit(self):
-        u1 = Person.objects.create(username="u1")
         u2 = Person.objects.create(username="u2")
         u3 = Person.objects.create(username="u3")
-        o = Organization.objects.create(username="o2", organization_owner=u1)
 
-        set_subscription(o, max_organization_members=2)
+        set_subscription(self.o1, max_organization_members=2)
 
-        OrganizationMember.objects.create(member=u2, organization=o)
+        OrganizationMember.objects.create(member=u2, organization=self.o1)
 
         with self.assertRaisesMessage(
             ValidationError,
@@ -448,16 +497,14 @@ class QfcTestCase(APITransactionTestCase):
         ):
             # Org has already reached member limit of 2:
             # Owner (u1) + one regular member (u2)
-            OrganizationMember.objects.create(member=u3, organization=o)
+            OrganizationMember.objects.create(member=u3, organization=self.o1)
 
     def test_max_organization_members_allows_editing_existing_member(self):
-        u1 = Person.objects.create(username="u1")
         u2 = Person.objects.create(username="u2")
-        o = Organization.objects.create(username="o2", organization_owner=u1)
 
-        set_subscription(o, max_organization_members=2)
+        set_subscription(self.o1, max_organization_members=2)
 
-        member = OrganizationMember.objects.create(member=u2, organization=o)
+        member = OrganizationMember.objects.create(member=u2, organization=self.o1)
 
         # Org has already reached member limit of 2, but editing an existing member does not add a new one
         member.role = OrganizationMember.Roles.ADMIN
@@ -470,21 +517,19 @@ class QfcTestCase(APITransactionTestCase):
         self,
     ):
         """The admin inline validates members with a model form, which must show the error instead of crashing."""
-        u1 = Person.objects.create(username="u1")
         u2 = Person.objects.create(username="u2")
         u3 = Person.objects.create(username="u3")
-        o = Organization.objects.create(username="o2", organization_owner=u1)
 
-        set_subscription(o, max_organization_members=2)
+        set_subscription(self.o1, max_organization_members=2)
 
-        OrganizationMember.objects.create(member=u2, organization=o)
+        OrganizationMember.objects.create(member=u2, organization=self.o1)
 
         form_class = modelform_factory(
             OrganizationMember, fields=("organization", "member", "role")
         )
         form = form_class(
             data={
-                "organization": o.pk,
+                "organization": self.o1.pk,
                 "member": u3.pk,
                 "role": OrganizationMember.Roles.MEMBER,
             }
@@ -496,48 +541,34 @@ class QfcTestCase(APITransactionTestCase):
         )
 
     def test_transfer_ownership_of_organization_preserves_subscription(self):
-        user1 = Person.objects.create_user(username="user1")
         user2 = Person.objects.create_user(username="user2")
-        organization = Organization.objects.create(
-            username="organization1",
-            password="abc123",
-            type=2,
-            organization_owner=user1,
-        )
 
         OrganizationMember.objects.create(
-            organization=organization,
+            organization=self.o1,
             member=user2,
             role=OrganizationMember.Roles.ADMIN,
         )
 
-        subscription = organization.useraccount.current_subscription
+        subscription = self.o1.useraccount.current_subscription
         status_before = subscription.status
         active_until_before = subscription.active_until
 
-        organization.organization_owner = user2
-        organization.save()
+        self.o1.organization_owner = user2
+        self.o1.save()
 
         subscription.refresh_from_db()
         self.assertEqual(subscription.status, status_before)
         self.assertEqual(subscription.active_until, active_until_before)
 
     def test_subscription_management_transfers_to_new_owner_of_organization(self):
-        user1 = Person.objects.create_user(username="user1")
         user2 = Person.objects.create_user(username="user2")
-        organization = Organization.objects.create(
-            username="organization1",
-            password="abc123",
-            type=2,
-            organization_owner=user1,
-        )
         OrganizationMember.objects.create(
-            organization=organization,
+            organization=self.o1,
             member=user2,
             role=OrganizationMember.Roles.ADMIN,
         )
 
-        org_subscription_pk = organization.useraccount.current_subscription.pk
+        org_subscription_pk = self.o1.useraccount.current_subscription.pk
 
         def manages(user):
             return (
@@ -546,13 +577,13 @@ class QfcTestCase(APITransactionTestCase):
                 .exists()
             )
 
-        # before transfer: user1 manages the org subscription, user2 doesn't
-        self.assertTrue(manages(user1))
+        # before transfer: u1 manages the org subscription, user2 doesn't
+        self.assertTrue(manages(self.u1))
         self.assertFalse(manages(user2))
 
-        organization.organization_owner = user2
-        organization.save()
+        self.o1.organization_owner = user2
+        self.o1.save()
 
-        # after transfer: user2 manages the org subscription, user1 doesn't
-        self.assertFalse(manages(user1))
+        # after transfer: user2 manages the org subscription, u1 doesn't
+        self.assertFalse(manages(self.u1))
         self.assertTrue(manages(user2))

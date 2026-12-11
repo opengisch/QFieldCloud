@@ -4,21 +4,19 @@ from django.test import TransactionTestCase
 from django.urls import reverse
 
 from qfieldcloud.core.models import Job, Person, ProcessProjectfileJob
-from qfieldcloud.core.tests.utils import setup_subscription_plans
-from qfieldcloud.project.models import Project, Tag
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
+from qfieldcloud.project.models import Tag
 
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(TransactionTestCase):
+class QfcTestCase(QfcContentFixtureMixin, TransactionTestCase):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
         self.superuser = Person.objects.create_superuser(
             username="superuser", password="secret", email="super@example.com"
         )
-        self.user1 = Person.objects.create_user(username="user1", password="abc123")
-        self.project = Project.objects.create(owner=self.user1, name="project1")
 
     def test_project_admin_run_process_projectfile_job_queues_job_and_redirects(self):
         self.client.force_login(self.superuser)
@@ -26,29 +24,29 @@ class QfcTestCase(TransactionTestCase):
         resp = self.client.get(
             reverse(
                 "admin:project_project_run_process_projectfile_job",
-                args=[self.project.pk],
+                args=[self.p1.pk],
             )
         )
 
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(
             resp.url,
-            reverse("admin:project_project_change", args=[self.project.pk]),
+            reverse("admin:project_project_change", args=[self.p1.pk]),
         )
         self.assertEqual(
             list(
-                ProcessProjectfileJob.objects.filter(project=self.project).values_list(
+                ProcessProjectfileJob.objects.filter(project=self.p1).values_list(
                     "status", "triggered_by"
                 )
             ),
-            [(Job.Status.PENDING, self.user1.pk)],
+            [(Job.Status.PENDING, self.u1.pk)],
         )
 
     def test_project_admin_change_view_renders_files_widget(self):
         self.client.force_login(self.superuser)
 
         resp = self.client.get(
-            reverse("admin:project_project_change", args=[self.project.pk])
+            reverse("admin:project_project_change", args=[self.p1.pk])
         )
 
         self.assertEqual(resp.status_code, 200)
@@ -63,20 +61,20 @@ class QfcTestCase(TransactionTestCase):
         self.client.force_login(self.superuser)
 
         resp = self.client.get(
-            reverse("admin:project_project_change", args=[self.project.pk])
+            reverse("admin:project_project_change", args=[self.p1.pk])
         )
 
         with self.subTest("Test the change view links to the process projectfile job"):
             self.assertContains(
                 resp,
-                f'href="{reverse("admin:project_project_run_process_projectfile_job", args=[self.project.pk])}"',
+                f'href="{reverse("admin:project_project_run_process_projectfile_job", args=[self.p1.pk])}"',
             )
 
         jobs_action_url = reverse(
-            "admin:project_project_related_jobs", args=[self.project.pk]
+            "admin:project_project_related_jobs", args=[self.p1.pk]
         )
         faulty_deltafiles_action_url = reverse(
-            "admin:project_project_related_faulty_deltafiles", args=[self.project.pk]
+            "admin:project_project_related_faulty_deltafiles", args=[self.p1.pk]
         )
 
         with self.subTest(
@@ -93,11 +91,11 @@ class QfcTestCase(TransactionTestCase):
 
             self.assertEqual(
                 jobs_resp.url,
-                f"{reverse('admin:core_job_changelist')}?q={self.project.pk}",
+                f"{reverse('admin:core_job_changelist')}?q={self.p1.pk}",
             )
             self.assertEqual(
                 faulty_deltafiles_resp.url,
-                f"{reverse('admin:core_faultydeltafile_changelist')}?q={self.project.pk}",
+                f"{reverse('admin:core_faultydeltafile_changelist')}?q={self.p1.pk}",
             )
 
     def test_tag_admin_add_view(self):
