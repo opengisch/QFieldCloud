@@ -132,7 +132,7 @@ django-sri==1.0.0
     # via -r requirements.in
 django-storages==1.14.6
     # via -r requirements.in
-django-stubs==6.1.2
+django-stubs==6.1.3
     # via
     #   -r requirements.in
     #   djangorestframework-stubs
