@@ -170,7 +170,7 @@ a.text-important {
 }
 
 /* The only (very fragile) way to select the pagination bar at the bottom of the page. */
-#main > div:last-child a {
+.change-list #main > div:last-child a {
     color: var(--color-primary-600);
 }
 
