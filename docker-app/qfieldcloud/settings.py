@@ -1048,6 +1048,8 @@ UNFOLD = {
     ],
     "ENVIRONMENT": [ENVIRONMENT.capitalize(), "info"],
     "ENVIRONMENT_TITLE_PREFIX": "qfieldcloud.core.admin.get_admin_environment_title_prefix",
+    "SHOW_HISTORY": False,
+    "SHOW_VIEW_ON_SITE": False,
     "STYLES": [
         lambda request: static("css/qfc_admin.css"),
         lambda request: static("css/datetime_tooltip.css"),
