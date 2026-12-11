@@ -83,7 +83,7 @@ from qfieldcloud.core.admin_dashboards.base import (
     get_dashboard_context,
 )
 from qfieldcloud.core.admin_dashboards.cards import (
-    ActiveSignInsCard,
+    ActiveUsersCard,
     NewJobsCard,
     NewProjectsCard,
     StorageCard,
@@ -173,12 +173,12 @@ class QfcAdminSite(UnfoldAdminSite):
     site_title = _("QFieldCloud Admin")
     index_title = _("QFieldCloud Admin")
 
-    dashboard: list[DashboardEntry] = [
-        DashboardEntry(ActiveSignInsCard),
-        DashboardEntry(NewProjectsCard, cols=2, rows=2),
-        DashboardEntry(NewJobsCard, cols=2, rows=2),
-        DashboardEntry(StorageCard),
-    ]
+    dashboard = (
+        DashboardEntry(ActiveUsersCard, cols=2),
+        DashboardEntry(NewProjectsCard, cols=5, rows=2),
+        DashboardEntry(NewJobsCard, cols=5, rows=2),
+        DashboardEntry(StorageCard, cols=2),
+    )
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -485,13 +485,10 @@ class DashboardChangeList(NoPkOrderChangeList):
 
 
 class ModelAdminDashboardMixin:
-    """Shows the `dashboard` cards and a period picker above the changelist.
+    """Shows the `dashboard` cards and a period picker above the changelist."""
 
-    Attributes:
-        dashboard: the cards above the list, if empty no dashboard is shown
-    """
+    dashboard: tuple[DashboardEntry, ...] = ()
 
-    dashboard: list[DashboardEntry] = []
     list_before_template = "admin/dashboards/changelist.html"
 
     def get_changelist(self, request, **kwargs):

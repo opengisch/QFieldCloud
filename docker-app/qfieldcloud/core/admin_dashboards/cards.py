@@ -28,36 +28,29 @@ JOB_TYPE_COLORS = (
 )
 
 
-class ActiveUsersStats(TypedDict):
-    """The stats shared by the active users cards.
-
-    Attributes:
-        total: the distinct active users
-        web_login_count: the distinct active users that logged in on the web
-        client_type_counts: the distinct active users per token client type, a user may count in several client types
-        project_active_count: the distinct active users that also pushed a delta or triggered a job
-        computed_at: when the stats were computed
-    """
-
+class SignInsStats(TypedDict):
     total: int
     web_login_count: int
     client_type_counts: dict[str, int]
     computed_at: datetime
 
 
-class ActiveSignInsCard(StatCard[ActiveUsersStats]):
-    """The active sign-ins for given period."""
+class SignInsByClientTypeCard(StatBreakdownCard[SignInsStats]):
+    """The sign-ins for given period."""
 
     code = "user_signins"
     title = _("User sign-ins")
-    hint = _("Unique new user sing-ins.")
+    hint = _(
+        "Users who have used a QFieldCloud client. "
+        "The total counts each user once, and a user using several clients shows up in multiple rows below. "
+    )
 
-    def compute_stats(self, period: DashboardPeriod) -> ActiveUsersStats:
+    def compute_stats(self, period: DashboardPeriod) -> SignInsStats:
         now = timezone.now()
         period_start = now - period.duration
 
         # Find all tokens that are from interactive clients (e.g. not qfc `workers``) and still active
-        active_tokens_qs = (
+        auth_tokens_qs = (
             AuthToken.objects.values("user", "client_type")
             .filter(
                 client_type__in=AuthToken.INTERACTIVE_CLIENT_TYPES,
@@ -80,13 +73,13 @@ class ActiveSignInsCard(StatCard[ActiveUsersStats]):
         )
 
         # The total are the unique users that used either a token, or signed in the Web UI
-        total_active_users = active_tokens_qs.values("user").union(persons_qs).count()
+        total_signins_count = auth_tokens_qs.values("user").union(persons_qs).count()
 
         # web logins only set `User.last_login` and never touch an `AuthToken`, so they need to be counted separately
         web_login_count = persons_qs.count()
 
         client_type_rows = (
-            active_tokens_qs.order_by()
+            auth_tokens_qs.order_by()
             .values("client_type")
             .annotate(users_count=Count("user_id", distinct=True))
         )
@@ -95,25 +88,14 @@ class ActiveSignInsCard(StatCard[ActiveUsersStats]):
             client_type_counts[row["client_type"]] = row["users_count"]
 
         return {
-            "total": total_active_users,
+            "total": total_signins_count,
             "web_login_count": web_login_count,
             "client_type_counts": client_type_counts,
             "computed_at": now,
         }
 
-
-class ActiveSignInsByClientTypeCard(
-    ActiveSignInsCard, StatBreakdownCard[ActiveUsersStats]
-):
-    """The active sign-ins for given period."""
-
-    hint = _(
-        "Users who have used a QFieldCloud client. "
-        "The total counts each user once, and a user using several clients shows up in multiple rows below. "
-    )
-
     def get_counts_by_label(
-        self, stats: ActiveUsersStats
+        self, stats: SignInsStats
     ) -> list[tuple[StrOrPromise, int]]:
         # The web logins come first, as they are counted separately.
         counts_by_label: list[tuple[StrOrPromise, int]] = [
@@ -125,6 +107,28 @@ class ActiveSignInsByClientTypeCard(
             counts_by_label.append((client_type.label, count))
 
         return counts_by_label
+
+
+class ActiveUsersStats(TypedDict):
+    total: int
+    computed_at: datetime
+
+
+class ActiveUsersCard(StatCard[ActiveUsersStats]):
+    """The persons that triggered a job or pushed a delta in the given period."""
+
+    code = "active_users"
+    title = _("Active users")
+    hint = _("Unique users who triggered a job or pushed a delta.")
+
+    def compute_stats(self, period: DashboardPeriod) -> ActiveUsersStats:
+        now = timezone.now()
+        period_start = now - period.duration
+
+        return {
+            "total": Person.objects.active(period_start, now).count(),
+            "computed_at": now,
+        }
 
 
 class NewProjectsCard(BarChartCard):

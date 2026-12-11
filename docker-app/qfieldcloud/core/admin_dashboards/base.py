@@ -1,7 +1,7 @@
 import inspect
 import json
 from abc import ABC, abstractmethod
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
@@ -256,18 +256,16 @@ class BarChartSeries(TypedDict):
     """One group of items counted in a `BarChartCard`.
 
     Every bar shows all the series stacked on top of each other, each in its own color.
-
-    Attributes:
-        key: identifies the series in the cached stats
-        label: the name of the series in the legend and the tooltip
-        queryset: every item of the series, each counted in the bar its `BarChartCard.date_field` falls in
-        color: the color of the bars, a CSS color or a `var(--...)` of the admin theme
     """
 
     key: str
+    """Identifies the series in the cached stats."""
     label: StrOrPromise
+    """The name of the series in the legend and the tooltip."""
     queryset: QuerySet[Any]
+    """Every item of the series, each counted in the bar its `BarChartCard.date_field` falls in."""
     color: str
+    """The color of the bars, a CSS color or a `var(--...)` of the admin theme."""
 
 
 class BarChartStats(TypedDict):
@@ -286,13 +284,7 @@ class BarChartStats(TypedDict):
 
 
 class BarChartCardContext(CardContext):
-    """The template context of `admin/dashboards/bar_chart.html`.
-
-    Attributes:
-        total: the total of all bars, shown in large text
-        chart_data: the `Chart.js` data as `JSON`, with the labels of the bars and a dataset per series
-        chart_options:
-    """
+    """The template context of `admin/dashboards/bar_chart.html`."""
 
     total: int
     """The sum of the values of all bars."""
@@ -307,13 +299,11 @@ class BarChartCard(AbstractCard[BarChartStats]):
 
     A bar covers an hour, a calendar day or a week, depending on how long the period is.
     Several series are stacked in the same bars.
-
-    Attributes:
-        date_field: the date field of the items that picks their bar, e.g. `created_at` counts the items created in each bar
     """
 
     template = "admin/dashboards/bar_chart.html"
     date_field = "created_at"
+    """The date field of the items that picks their bar, e.g. `created_at` counts the items created in each bar."""
 
     @abstractmethod
     def get_series(self) -> list[BarChartSeries]:
@@ -424,7 +414,7 @@ class BarChartCard(AbstractCard[BarChartStats]):
 
 def get_dashboard_context(
     request: HttpRequest,
-    dashboard_entries: list[DashboardEntry],
+    dashboard_entries: Iterable[DashboardEntry],
     refresh: bool = False,
 ) -> dict[str, Any]:
     """Returns the template context of a dashboard and its period picker.
