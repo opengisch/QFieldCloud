@@ -98,7 +98,7 @@ django-cron-django5==0.6.3
     # via -r requirements.in
 django-currentuser==0.10.0
     # via -r requirements.in
-django-debug-toolbar==8.0.0
+django-debug-toolbar==9.0.0
     # via -r requirements.in
 django-extensions==4.1
     # via -r requirements.in
