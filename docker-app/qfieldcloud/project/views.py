@@ -220,6 +220,10 @@ class ProjectViewSet(viewsets.ModelViewSet):
             if force_exclude_public:
                 projects = projects.exclude(user_role_origin=ProjectRoleOrigins.PUBLIC)
 
+            # By default filter out archived projects.
+            if not self.request.query_params.get("include_archived"):
+                projects = projects.exclude_archived()
+
         if self.action in ("seed", "seed_xlsform", "seed_json2qgis"):
             projects = projects.select_related("seed")
 
@@ -404,12 +408,18 @@ class PublicProjectsListView(generics.ListAPIView):
     ordering_fields = ["owner__username::alias=owner", "name", "created_at"]
 
     def get_queryset(self):
-        return (
+        projects = (
             Project.objects.for_user(self.request.user)
             .filter(is_public=True)
             .prefetch_related("tags")
             .order_by("-is_featured", "owner__username", "name")
         )
+
+        # By default filter out archived projects.
+        if self.request.query_params.get("include_archived") != "1":
+            projects = projects.exclude_archived()
+
+        return projects
 
 
 class ListUserTagsViewPermissions(permissions.BasePermission):
