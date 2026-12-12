@@ -19,7 +19,16 @@ from django.core.validators import (
     RegexValidator,
 )
 from django.db import transaction
-from django.db.models import Case, Exists, F, OuterRef, Prefetch, Q, When
+from django.db.models import (
+    Case,
+    Exists,
+    F,
+    OuterRef,
+    Prefetch,
+    Q,
+    Subquery,
+    When,
+)
 from django.db.models import Value as V
 from django.db.models.aggregates import Count, Sum
 from django.db.models.functions import MD5, Upper
@@ -50,8 +59,11 @@ from qfieldcloud.project.enums import (
     QgsLayerType,
     QtType,
 )
+from qfieldcloud.project.fields import TagField
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from django_stubs_ext import StrOrPromise
 
     from qfieldcloud.core.models import (
@@ -69,7 +81,127 @@ if TYPE_CHECKING:
     pass
 
 SHARED_DATASETS_PROJECT_NAME = "shared_datasets"
+TAG_NAME_MAX_LENGTH = 100
 logger = logging.getLogger(__name__)
+
+
+def collapse_whitespace(raw_name: str) -> str:
+    """Strip the ends and collapse inner whitespace to single spaces."""
+    return " ".join(raw_name.split())
+
+
+class TagQuerySet(models.QuerySet):
+    def public(self) -> TagQuerySet:
+        """Tags without an owner are public tags that are available to every project."""
+        return self.filter(owner__isnull=True)
+
+    def private(self) -> TagQuerySet:
+        """Tags owned by a Person or an Organization (private tags)."""
+        return self.filter(owner__isnull=False)
+
+    def available_for(self, owner_id: int | Subquery) -> TagQuerySet:
+        """The tags a project may use, includes the public tags and the owner's own(private) tags."""
+        return self.filter(Q(owner__isnull=True) | Q(owner_id=owner_id))
+
+    def unused(self) -> TagQuerySet:
+        """Tags that no project is tagged with."""
+        return self.filter(projects__isnull=True)
+
+    def prune_unused(self, tag_ids: Iterable[int]) -> None:
+        """Delete private tags that are unused (no longer on any project)."""
+        tag_ids = set(tag_ids)
+
+        if not tag_ids:
+            return
+
+        self.private().unused().filter(pk__in=tag_ids).delete()
+
+
+class Tag(models.Model):
+    """A tag that can be attached to projects.
+
+    A tag is either a public tag (`owner` is null, available to every project)
+    or a private tag of the Person or Organization owning the project.
+    """
+
+    objects = TagQuerySet.as_manager()
+
+    name = models.CharField(
+        _("Name"),
+        max_length=TAG_NAME_MAX_LENGTH,
+        help_text=_("Tag name as typed. Unique per owner, ignoring case."),
+    )
+
+    owner = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="owned_tags",
+        null=True,
+        blank=True,
+        limit_choices_to=models.Q(type__in=[User.Type.PERSON, User.Type.ORGANIZATION]),
+        help_text=_(
+            "The Person or Organization whose projects can use this tag. Empty for a public tag."
+        ),
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    # The Person or Organization id that owns the tag, `None` for a public tag.
+    owner_id: int | None
+
+    projects: models.Manager[Project]
+
+    class Meta:
+        ordering = (Upper("name"),)
+        constraints = [
+            models.UniqueConstraint(
+                Upper("name"),
+                "owner",
+                condition=Q(owner__isnull=False),
+                name="project_tag_owner_name_uniq",
+                violation_error_message=_("Tag with the same name already exists."),
+                violation_error_code="tag_name_exists",
+            ),
+            models.UniqueConstraint(
+                Upper("name"),
+                condition=Q(owner__isnull=True),
+                name="project_tag_public_name_uniq",
+                violation_error_message=_(
+                    "Public tag with the same name already exists."
+                ),
+                violation_error_code="public_tag_name_exists",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+    @property
+    def is_public(self) -> bool:
+        return self.owner_id is None
+
+    def clean(self) -> None:
+        """Validate a tag added by hand, e.g. through the admin.
+
+        A public tag with the same name as another public tag is rejected by the
+        `project_tag_public_name_uniq` constraint.
+        """
+        super().clean()
+
+        self.name = collapse_whitespace(self.name)
+
+        if self.is_public:
+            return
+
+        public_tags_with_same_name = Tag.objects.public().filter(  # type: ignore[attr-defined]
+            name__iexact=self.name
+        )
+
+        if public_tags_with_same_name.exists():
+            raise ValidationError(
+                _("The name `{}` is reserved for a public tag.").format(self.name),
+                code="public_tag_name_reserved",
+            )
 
 
 class ProjectQueryset(models.QuerySet):
@@ -159,7 +291,8 @@ class ProjectQueryset(models.QuerySet):
                 Prefetch(
                     "qgis_project__layers",
                     queryset=QgisLayer.objects.order_by("ordering"),
-                )
+                ),
+                "tags",
             )
             .annotate(
                 unfinished_jobs_count=Count(
@@ -398,6 +531,11 @@ class Project(models.Model):
             "The project owner can be either you or any of the organization you are member of."
         ),
     )
+
+    # Public tags plus tags from the project owner's pool. Change them with
+    # `qfieldcloud.project.utils.tags_utils.set_project_tags()`, not `tags.set()`.
+    # It enforces the tag limit and deletes tags that are no longer used by any project.
+    tags = TagField(related_name="projects")
 
     created_by = models.ForeignKey(
         # NOTE should be `Person`, but Django sometimes has troubles with `Person`/`User` (e.g. `Form.full_clean()`), see #514 #515
@@ -1227,10 +1365,45 @@ class Project(models.Model):
                 ).format(self.direct_collaborators.count(), plan_limit)
             )
 
+    def detach_private_tags(self) -> None:
+        """Remove the private tags from the project and delete the rest of the tags that no other project uses.
+
+        Public tags stay on the project.
+        """
+        private_tag_ids = set(self.tags.private().values_list("pk", flat=True))  # type: ignore[attr-defined]
+
+        self.tags.remove(*private_tag_ids)
+        Tag.objects.prune_unused(private_tag_ids)  # type: ignore[attr-defined]
+
+    def move_private_tags_to_owner(self) -> None:
+        """Move the project's private tags to the pool of its current owner.
+
+        The project keeps the same tag names. The private tags are detached first,
+        which deletes the old owner's tags that no other project uses. Then
+        `set_project_tags()` finds or creates each name in the new owner's pool.
+        Public tags stay.
+        """
+        from qfieldcloud.project.utils.tags_utils import set_project_tags
+
+        tag_names = list(self.tags.values_list("name", flat=True))
+
+        self.detach_private_tags()
+        set_project_tags(self, tag_names)
+
     def save(self, recompute_storage=False, *args, **kwargs):
         self.clean()
         logger.debug(f"Saving project {self}...")
         additional_update_fields = set()
+
+        # Private tags come from the owner's pool, so on an owner change they move to the new owner's pool.
+        is_owner_changed = False
+        update_fields = kwargs.get("update_fields")
+
+        if update_fields is None or "owner" in update_fields:
+            stored_owner_id = get_stored_value(self, "owner")
+
+            if stored_owner_id is not None and stored_owner_id != self.owner_id:
+                is_owner_changed = True
 
         if recompute_storage:
             self.file_storage_bytes = self.project_files.aggregate(
@@ -1259,7 +1432,11 @@ class Project(models.Model):
         if self.name == SHARED_DATASETS_PROJECT_NAME:
             self.project_type = self.ProjectType.SHARED_DATASETS
 
-        super().save(*args, **kwargs)
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+
+            if is_owner_changed:
+                self.move_private_tags_to_owner()
 
     def get_file(self, filename: str) -> File:
         return self.project_files.get_by_name(filename)  # type: ignore

@@ -5,6 +5,7 @@ from django.urls import reverse
 
 from qfieldcloud.core.models import Job, Person, ProcessProjectfileJob
 from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
+from qfieldcloud.project.models import Tag
 
 logging.disable(logging.CRITICAL)
 
@@ -96,3 +97,18 @@ class QfcTestCase(QfcContentFixtureMixin, TransactionTestCase):
                 faulty_deltafiles_resp.url,
                 f"{reverse('admin:core_faultydeltafile_changelist')}?q={self.p1.pk}",
             )
+
+    def test_tag_admin_add_view(self):
+        self.client.force_login(self.superuser)
+        resp = self.client.post(
+            reverse("admin:project_tag_add"),
+            {
+                "name": "  Field   Survey  ",
+                "owner": "",
+            },
+        )
+
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(
+            list(Tag.objects.values_list("name", flat=True)), ["Field Survey"]
+        )

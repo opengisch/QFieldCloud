@@ -1,10 +1,14 @@
+from functools import cached_property
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
-from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from django.db.models import QuerySet
 from django.http import Http404, StreamingHttpResponse
+from django.shortcuts import get_object_or_404
 from django_filters import rest_framework as filters
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
@@ -23,12 +27,13 @@ from qfieldcloud.core import exceptions, permissions_utils
 from qfieldcloud.core.drf_utils import pagination
 from qfieldcloud.core.drf_utils.filters import QfcOrderingFilter
 from qfieldcloud.core.drf_utils.negotiation import RawFileContentNegotiation
-from qfieldcloud.core.models import Job
+from qfieldcloud.core.models import Job, User
 from qfieldcloud.project.enums import ProjectRoleOrigins
 from qfieldcloud.project.filters import ProjectFilterSet
 from qfieldcloud.project.models import (
     Project,
     ProjectSeed,
+    Tag,
     get_slim_project_or_raise,
 )
 from qfieldcloud.project.serializers import (
@@ -39,11 +44,11 @@ from qfieldcloud.project.serializers import (
     ProjectSerializer,
     ProjectThumbnailSerializer,
     ProjectUpdateRequestSerializer,
+    TagSerializer,
+    UserTagsRequestSerializer,
 )
 from qfieldcloud.project.utils import projectseed_utils
 from qfieldcloud.subscription.exceptions import QuotaError
-
-User = get_user_model()
 
 
 class ProjectViewSetPermissions(permissions.BasePermission):
@@ -402,5 +407,55 @@ class PublicProjectsListView(generics.ListAPIView):
         return (
             Project.objects.for_user(self.request.user)
             .filter(is_public=True)
+            .prefetch_related("tags")
             .order_by("-is_featured", "owner__username", "name")
         )
+
+
+class ListUserTagsViewPermissions(permissions.BasePermission):
+    def has_permission(self, request, view) -> bool:
+        project_id = view.validated_query.get("project_id")
+        project = None
+
+        if project_id is not None:
+            # The project must belong to the account in the URL, otherwise return 404.
+            project = get_object_or_404(Project, pk=project_id, owner=view.account)
+
+        return permissions_utils.can_read_tags(request.user, view.account, project)
+
+
+@extend_schema_view(
+    get=extend_schema(
+        description=(
+            "Lists tags that the account's projects can use like public and private tags. "
+            "They are sorted by name, ignoring case, and at most `AVAILABLE_TAGS_LIMIT` are returned."
+        ),
+        parameters=[UserTagsRequestSerializer],
+    ),
+)
+class ListUserTagsView(generics.ListAPIView):
+    permission_classes = [
+        permissions.IsAuthenticated,
+        ListUserTagsViewPermissions,
+    ]
+    serializer_class = TagSerializer
+
+    @cached_property
+    def account(self) -> User:
+        return get_object_or_404(User, username=self.kwargs["username"])
+
+    @cached_property
+    def validated_query(self) -> dict[str, Any]:
+        request_serializer = UserTagsRequestSerializer(data=self.request.query_params)
+        request_serializer.is_valid(raise_exception=True)
+
+        return request_serializer.validated_data
+
+    def get_queryset(self) -> QuerySet[Tag]:
+        tags = Tag.objects.available_for(self.account.pk)
+        query = self.validated_query["q"]
+
+        if query:
+            tags = tags.filter(name__istartswith=query)
+
+        return tags.only("name")[: settings.AVAILABLE_TAGS_LIMIT]
