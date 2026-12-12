@@ -243,6 +243,33 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
                 list(Tag.objects.values_list("name", flat=True)), ["approved", "shared"]
             )
 
+    def test_filter_by_tags(self):
+        p2 = ProjectFactory(name="p2", owner=self.u1)
+        p3 = ProjectFactory(name="p3", owner=self.u1)
+        set_project_tags(self.p1, ["survey", "approved"])
+        set_project_tags(p2, ["survey", "2026"])
+        set_project_tags(p3, ["2026"])
+        projects = Project.objects.for_user(self.u1).order_by("name")
+
+        with self.subTest(
+            "Test `filter_by_tags` returns the projects with any of the tags, once each"
+        ):
+            self.assertEqual(
+                list(projects.filter_by_tags(["SURVEY", "2026"])),
+                [self.p1, p2, p3],
+            )
+
+        with self.subTest(
+            "Test `filter_by_tags` with `match_all` returns only the projects with every tag"
+        ):
+            self.assertEqual(
+                list(projects.filter_by_tags(["survey", "2026"], match_all=True)),
+                [p2],
+            )
+
+        with self.subTest("Test `filter_by_tags` without names returns every project"):
+            self.assertEqual(list(projects.filter_by_tags([])), [self.p1, p2, p3])
+
     def test_api_sets_and_returns_tags(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
@@ -381,6 +408,36 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
 
             self.assertEqual(response.status_code, status.HTTP_200_OK)
             self.assertEqual(response.json()["tags"], [{"name": "survey"}])
+
+    def test_api_project_list_filters_by_tags(self):
+        p2 = ProjectFactory(name="p2", owner=self.u1)
+        p3 = ProjectFactory(name="p3", owner=self.u1)
+        set_project_tags(self.p1, ["survey", "approved"])
+        set_project_tags(p2, ["survey", "2026"])
+        set_project_tags(p3, ["2026"])
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+
+        def get_project_names(query_params: dict) -> list[str]:
+            response = self.client.get("/api/v1/projects/", query_params)
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            names = []
+
+            for project in response.json():
+                names.append(project["name"])
+
+            return names
+
+        with self.subTest("Test repeated tags return the projects with any of them"):
+            self.assertEqual(
+                get_project_names({"tags": ["Survey", "2026"]}),
+                ["p1", "p2", "p3"],
+            )
+
+        with self.subTest("Test `tags_match=all` returns the projects with every tag"):
+            self.assertEqual(
+                get_project_names({"tags": ["survey", "2026"], "tags_match": "all"}),
+                ["p2"],
+            )
 
     def test_api_account_tags(self):
         OrganizationMember.objects.create(
@@ -545,3 +602,61 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
 
             self.assertEqual(response.status_code, status.HTTP_200_OK)
             self.assertEqual(response.json()[0]["tags"], expected_tags)
+
+    def test_api_tags_filter_matches_every_tag_of_a_visible_project(self):
+        # `p2` is public, `p3` is private.
+        p2 = ProjectFactory(name="p2", owner=self.u1, is_public=True)
+        p3 = ProjectFactory(name="p3", owner=self.u1)
+        Tag.objects.create(owner=None, name="pinned")
+        set_project_tags(p2, ["survey", "approved", "pinned"])
+        set_project_tags(p3, ["survey"])
+
+        def get_project_names(
+            token: AuthToken, tag_names: list[str], tags_match: str = "any"
+        ) -> list[str]:
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + token.key)
+            response = self.client.get(
+                "/api/v1/projects/",
+                {"include_public": 1, "tags": tag_names, "tags_match": tags_match},
+            )
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            names = []
+
+            for item in response.json():
+                names.append(item["name"])
+
+            return names
+
+        with self.subTest("Test the owner finds both projects by the private tag"):
+            self.assertEqual(
+                get_project_names(self.token1, ["survey"]),
+                ["p2", "p3"],
+            )
+
+        with self.subTest(
+            "Test a user without a project role finds the public project by its private tag, and not the private project"
+        ):
+            self.assertEqual(get_project_names(self.token2, ["survey"]), ["p2"])
+
+        with self.subTest(
+            "Test a user gets the project once when several of its tags match"
+        ):
+            self.assertEqual(
+                get_project_names(self.token2, ["approved", "pinned", "survey"]),
+                ["p2"],
+            )
+
+        with self.subTest(
+            "Test `tags_match=all` finds the project for a user without a project role by private and public tags"
+        ):
+            self.assertEqual(
+                get_project_names(self.token2, ["approved", "survey"], "all"),
+                ["p2"],
+            )
+
+        with self.subTest(
+            "Test `tags_match=all` doesn't find the project when not all of the tags are present"
+        ):
+            self.assertEqual(
+                get_project_names(self.token2, ["survey", "missing"], "all"), []
+            )

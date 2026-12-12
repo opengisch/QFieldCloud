@@ -1,13 +1,38 @@
+from typing import Any
+
 import django_filters
+from django import forms
 from django.db import models
 
 from qfieldcloud.project.enums import ProjectRoleOrigins
 from qfieldcloud.project.models import Project
+from qfieldcloud.project.utils.tags_utils import clean_tag_names
 
 
 class IncludePublicChoices(models.IntegerChoices):
     EXCLUDE = 0, "Exclude"
     INCLUDE = 1, "Include"
+
+
+class TagsMatchChoices(models.TextChoices):
+    ANY = "any", "Any of the tags"
+    ALL = "all", "All of the tags"
+
+
+class MultipleCharField(forms.Field):
+    """A form field taking every value of a repeated query parameter, e.g. `?tags=a&tags=b`."""
+
+    widget = forms.MultipleHiddenInput
+
+    def to_python(self, value: Any) -> list[str]:
+        if not value:
+            return []
+
+        return list(value)
+
+
+class MultipleCharFilter(django_filters.Filter):
+    field_class = MultipleCharField
 
 
 class ProjectFilterSet(django_filters.FilterSet):
@@ -29,6 +54,17 @@ class ProjectFilterSet(django_filters.FilterSet):
         choices=Project.ProjectType.choices,
         method="filter_exclude_project_type",
     )
+    tags = MultipleCharFilter(
+        label="Only the projects with these tags, ignoring case. Repeat the parameter for several tags.",
+        method="filter_tags",
+    )
+    tags_match = django_filters.ChoiceFilter(
+        label="Whether the projects need any (default) or all of the `tags`",
+        choices=TagsMatchChoices.choices,
+        # `tags_match` is declared here so only `any` or `all` are accepted.
+        # The real filtering happens in `filter_tags()`, and nothing happens here.
+        method="filter_noop",
+    )
 
     def filter_include_public(
         self, queryset: models.QuerySet[Project], name: str, value: str
@@ -42,6 +78,29 @@ class ProjectFilterSet(django_filters.FilterSet):
         self, queryset: models.QuerySet[Project], name: str, value: str
     ) -> models.QuerySet[Project]:
         return queryset.exclude(project_type=value)
+
+    def filter_tags(
+        self, queryset: models.QuerySet[Project], name: str, value: list[str]
+    ) -> models.QuerySet[Project]:
+        """Return only the projects that have the given tags.
+
+        By default a project needs just one of the tags. With `tags_match=all` it
+        needs every one of them.
+        """
+        tag_names = clean_tag_names(value)
+        match_all = self.form.cleaned_data.get("tags_match") == TagsMatchChoices.ALL
+
+        return queryset.filter_by_tags(tag_names, match_all=match_all)  # type: ignore[attr-defined]
+
+    def filter_noop(
+        self, queryset: models.QuerySet[Project], name: str, value: str
+    ) -> models.QuerySet[Project]:
+        """Do nothing and return the projects as they are.
+
+        Used by `tags_match`, which doesn't filter projects by itself. It only tells
+        `filter_tags()` whether to match any or all of the tags.
+        """
+        return queryset
 
     def filter_queryset(
         self, queryset: models.QuerySet[Project]
@@ -58,4 +117,11 @@ class ProjectFilterSet(django_filters.FilterSet):
 
     class Meta:
         model = Project
-        fields = ["name", "owner", "include_public", "exclude_project_type"]
+        fields = [
+            "name",
+            "owner",
+            "include_public",
+            "exclude_project_type",
+            "tags",
+            "tags_match",
+        ]
