@@ -13,7 +13,7 @@ attrs==26.1.0
     #   referencing
 beautifulsoup4==4.15.0
     # via django-bootstrap4
-boto3==1.44.21
+boto3==1.44.23
     # via -r requirements.in
 boto3-stubs==1.44.21
     # via -r requirements.in
