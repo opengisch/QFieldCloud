@@ -19,8 +19,10 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from qfieldcloud.core import exceptions, pagination, permissions_utils
-from qfieldcloud.core.drf_utils import QfcOrderingFilter
+from qfieldcloud.core import exceptions, permissions_utils
+from qfieldcloud.core.drf_utils import pagination
+from qfieldcloud.core.drf_utils.filters import QfcOrderingFilter
+from qfieldcloud.core.drf_utils.negotiation import RawFileContentNegotiation
 from qfieldcloud.core.models import Job
 from qfieldcloud.project.enums import ProjectRoleOrigins
 from qfieldcloud.project.filters import ProjectFilterSet
@@ -339,7 +341,12 @@ class ProjectViewSet(viewsets.ModelViewSet):
 
         return Response(serializer.data)
 
-    @action(detail=True, methods=["get"], url_path="seed/xlsform")
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="seed/xlsform",
+        content_negotiation_class=RawFileContentNegotiation,
+    )
     def seed_xlsform(self, request: Request, projectid: UUID) -> StreamingHttpResponse:
         project = Project.objects.select_related("seed").get(id=projectid)
 
@@ -357,7 +364,12 @@ class ProjectViewSet(viewsets.ModelViewSet):
             },
         )
 
-    @action(detail=True, methods=["get"], url_path="seed/json2qgis")
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="seed/json2qgis",
+        content_negotiation_class=RawFileContentNegotiation,
+    )
     def seed_json2qgis(
         self, request: Request, projectid: UUID
     ) -> StreamingHttpResponse:

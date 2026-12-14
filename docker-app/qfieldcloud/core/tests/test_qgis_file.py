@@ -10,10 +10,10 @@ from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.models import Person, ProcessProjectfileJob
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 from qfieldcloud.core.tests.utils import (
     get_filename,
     set_subscription,
-    setup_subscription_plans,
     testdata_path,
 )
 from qfieldcloud.project.models import Project
@@ -21,24 +21,14 @@ from qfieldcloud.project.models import Project
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(APITransactionTestCase):
+class QfcTestCase(QfcContentFixtureMixin, APITransactionTestCase):
     def setUp(self):
-        setup_subscription_plans()
-
-        # Create a user
-        self.user1 = Person.objects.create_user(username="user1", password="abc123")
-        self.user1.save()
+        super().setUp()
 
         self.user2 = Person.objects.create_user(username="user2", password="abc123")
         self.user2.save()
 
-        self.token1 = AuthToken.objects.get_or_create(user=self.user1)[0]
-
-        # Create a project
-        self.project1 = Project.objects.create(
-            name="project1", is_public=False, owner=self.user1
-        )
-        self.project1.save()
+        self.token1 = AuthToken.objects.get_or_create(user=self.u1)[0]
 
     def get_file_contents(self, project, filename, version=None):
         qs = ""
@@ -68,30 +58,24 @@ class QfcTestCase(APITransactionTestCase):
     def test_push_file(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 0
-        )
-        self.assertFalse(Project.objects.get(pk=self.project1.pk).has_the_qgis_file)
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
+        self.assertFalse(Project.objects.get(pk=self.p1.pk).has_the_qgis_file)
 
         file_path = testdata_path("file.txt")
         # Push a file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/file.txt/",
+            f"/api/v1/files/{self.p1.id}/file.txt/",
             {"file": open(file_path, "rb")},
             format="multipart",
         )
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 1
-        )
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 1)
 
     def test_push_multiple_files(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 0
-        )
-        self.assertFalse(Project.objects.get(pk=self.project1.pk).has_the_qgis_file)
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
+        self.assertFalse(Project.objects.get(pk=self.p1.pk).has_the_qgis_file)
 
         # Upload multiple files
         file1 = io.FileIO(testdata_path("DCIM/1.jpg"), "rb")
@@ -102,80 +86,68 @@ class QfcTestCase(APITransactionTestCase):
         # Assert that it didn't work
         with self.subTest():
             response = self.client.post(
-                f"/api/v1/files/{self.project1.id}/file.txt/",
+                f"/api/v1/files/{self.p1.id}/file.txt/",
                 data=data,
                 format="multipart",
             )
             self.assertEqual(response.json()["code"], "multiple_contents")
-            self.assertEqual(
-                Project.objects.get(pk=self.project1.pk).project_files_count, 0
-            )
+            self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
             self.assertIsNone(
                 Project.objects.select_related("the_qgis_file")
-                .get(pk=self.project1.pk)
+                .get(pk=self.p1.pk)
                 .the_qgis_file_name,
             )
 
         with self.subTest():
             response = self.client.post(
-                f"/api/v1/files/{self.project1.id}/file.txt/",
+                f"/api/v1/files/{self.p1.id}/file.txt/",
                 data={"file": []},
                 format="multipart",
             )
             self.assertEqual(response.json()["code"], "empty_content")
-            self.assertEqual(
-                Project.objects.get(pk=self.project1.pk).project_files_count, 0
-            )
-            self.assertFalse(Project.objects.get(pk=self.project1.pk).has_the_qgis_file)
+            self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
+            self.assertFalse(Project.objects.get(pk=self.p1.pk).has_the_qgis_file)
 
     def test_push_download_file(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 0
-        )
-        self.assertFalse(Project.objects.get(pk=self.project1.pk).has_the_qgis_file)
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
+        self.assertFalse(Project.objects.get(pk=self.p1.pk).has_the_qgis_file)
 
         file_path = testdata_path("file.txt")
         # Push a file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/file.txt/",
+            f"/api/v1/files/{self.p1.id}/file.txt/",
             {"file": open(file_path, "rb")},
             format="multipart",
         )
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 1
-        )
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 1)
 
         self.assertEqual(
-            self.get_file_contents(self.project1, "file.txt"),
+            self.get_file_contents(self.p1, "file.txt"),
             open(testdata_path("file.txt"), "rb").read(),
         )
 
     def test_push_download_file_with_path(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 0
-        )
-        self.assertFalse(Project.objects.get(pk=self.project1.pk).has_the_qgis_file)
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
+        self.assertFalse(Project.objects.get(pk=self.p1.pk).has_the_qgis_file)
 
         file_path = testdata_path("file.txt")
         # Push a file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/foo/bar/file.txt/",
+            f"/api/v1/files/{self.p1.id}/foo/bar/file.txt/",
             {"file": open(file_path, "rb")},
             format="multipart",
         )
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 1
-        )
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 1)
 
         # Pull the file
         response = self.client.get(
-            f"/api/v1/files/{self.project1.id}/foo/bar/file.txt/",
+            f"/api/v1/files/{self.p1.id}/foo/bar/file.txt/",
             stream=True,
         )
 
@@ -183,44 +155,38 @@ class QfcTestCase(APITransactionTestCase):
         self.assertEqual(get_filename(response), "file.txt")
 
         self.assertEqual(
-            self.get_file_contents(self.project1, "foo/bar/file.txt"),
+            self.get_file_contents(self.p1, "foo/bar/file.txt"),
             open(testdata_path("file.txt"), "rb").read(),
         )
 
     def test_upload_and_list_file(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 0
-        )
-        self.assertFalse(Project.objects.get(pk=self.project1.pk).has_the_qgis_file)
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
+        self.assertFalse(Project.objects.get(pk=self.p1.pk).has_the_qgis_file)
 
         file_path = testdata_path("file.txt")
         # Push a file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/aaa/file.txt/",
+            f"/api/v1/files/{self.p1.id}/aaa/file.txt/",
             {"file": open(file_path, "rb")},
             format="multipart",
         )
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 1
-        )
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 1)
 
         file_path = testdata_path("file2.txt")
         # Push a second file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/file2.txt/",
+            f"/api/v1/files/{self.p1.id}/file2.txt/",
             {"file": open(file_path, "rb")},
             format="multipart",
         )
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 2
-        )
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 2)
 
         # List files
-        response = self.client.get(f"/api/v1/files/{self.project1.id}/")
+        response = self.client.get(f"/api/v1/files/{self.p1.id}/")
         self.assertTrue(status.is_success(response.status_code))
 
         payload = response.json()
@@ -246,24 +212,20 @@ class QfcTestCase(APITransactionTestCase):
     def test_upload_and_list_file_checksum(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 0
-        )
-        self.assertFalse(Project.objects.get(pk=self.project1.pk).has_the_qgis_file)
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
+        self.assertFalse(Project.objects.get(pk=self.p1.pk).has_the_qgis_file)
 
         file_path = testdata_path("file.txt")
         # Push a file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/file.txt/",
+            f"/api/v1/files/{self.p1.id}/file.txt/",
             {"file": open(file_path, "rb")},
             format="multipart",
         )
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 1
-        )
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 1)
 
-        response = self.client.get(f"/api/v1/files/{self.project1.id}/")
+        response = self.client.get(f"/api/v1/files/{self.p1.id}/")
         self.assertTrue(status.is_success(response.status_code))
 
         json = response.json()
@@ -284,32 +246,28 @@ class QfcTestCase(APITransactionTestCase):
     def test_upload_and_list_file_with_space_in_name(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 0
-        )
-        self.assertFalse(Project.objects.get(pk=self.project1.pk).has_the_qgis_file)
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
+        self.assertFalse(Project.objects.get(pk=self.p1.pk).has_the_qgis_file)
 
         file_path = testdata_path("self_contained.qgs")
         # Push a file
         project_file = "aaa bbb/project qgis 1.2.qgs"
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/{project_file}/",
+            f"/api/v1/files/{self.p1.id}/{project_file}/",
             {"file": open(file_path, "rb")},
             format="multipart",
         )
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 1
-        )
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 1)
         self.assertEqual(
             Project.objects.select_related("the_qgis_file")
-            .get(pk=self.project1.pk)
+            .get(pk=self.p1.pk)
             .the_qgis_file_name,
             project_file,
         )
 
         # List files
-        response = self.client.get(f"/api/v1/files/{self.project1.id}/")
+        response = self.client.get(f"/api/v1/files/{self.p1.id}/")
         self.assertTrue(status.is_success(response.status_code))
 
         json = response.json()
@@ -319,7 +277,7 @@ class QfcTestCase(APITransactionTestCase):
     def test_upload_and_list_file_versions(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        project = Project.objects.get(pk=self.project1.pk)
+        project = Project.objects.get(pk=self.p1.pk)
 
         self.assertEqual(project.project_files_count, 0)
         self.assertEqual(project.file_storage_bytes, 0)
@@ -328,11 +286,11 @@ class QfcTestCase(APITransactionTestCase):
         file_path = testdata_path("file.txt")
         # Push a file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/aaa/file.txt/",
+            f"/api/v1/files/{self.p1.id}/aaa/file.txt/",
             {"file": open(file_path, "rb")},
             format="multipart",
         )
-        project = Project.objects.get(pk=self.project1.pk)
+        project = Project.objects.get(pk=self.p1.pk)
 
         self.assertTrue(status.is_success(response.status_code))
         self.assertEqual(project.project_files_count, 1)
@@ -346,11 +304,11 @@ class QfcTestCase(APITransactionTestCase):
         # Push another file with the same name (i.e. push another
         # version)
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/aaa/file.txt/",
+            f"/api/v1/files/{self.p1.id}/aaa/file.txt/",
             {"file": open(file_path, "rb")},
             format="multipart",
         )
-        project = Project.objects.get(pk=self.project1.pk)
+        project = Project.objects.get(pk=self.p1.pk)
 
         self.assertTrue(status.is_success(response.status_code))
         self.assertEqual(project.project_files_count, 1)
@@ -358,7 +316,7 @@ class QfcTestCase(APITransactionTestCase):
         self.assertFalse(project.has_the_qgis_file)
 
         # List files
-        response = self.client.get(f"/api/v1/files/{self.project1.id}/")
+        response = self.client.get(f"/api/v1/files/{self.p1.id}/")
         self.assertTrue(status.is_success(response.status_code))
 
         payload = response.json()
@@ -386,22 +344,18 @@ class QfcTestCase(APITransactionTestCase):
     def test_push_download_specific_version_file(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 0
-        )
-        self.assertFalse(Project.objects.get(pk=self.project1.pk).has_the_qgis_file)
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
+        self.assertFalse(Project.objects.get(pk=self.p1.pk).has_the_qgis_file)
 
         file_path = testdata_path("file.txt")
         # Push a file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/file.txt/",
+            f"/api/v1/files/{self.p1.id}/file.txt/",
             {"file": open(file_path, "rb")},
             format="multipart",
         )
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 1
-        )
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 1)
 
         # Wait 2 seconds to be sure the file timestamps are different
         time.sleep(2)
@@ -410,27 +364,25 @@ class QfcTestCase(APITransactionTestCase):
         # Push another file with the same name (i.e. push another
         # version)
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/file.txt/",
+            f"/api/v1/files/{self.p1.id}/file.txt/",
             {"file": open(file_path, "rb")},
             format="multipart",
         )
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 1
-        )
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 1)
 
         self.assertNotEqual(
-            self.get_file_contents(self.project1, "file.txt"),
+            self.get_file_contents(self.p1, "file.txt"),
             open(testdata_path("file.txt"), "rb").read(),
         )
 
         self.assertEqual(
-            self.get_file_contents(self.project1, "file.txt"),
+            self.get_file_contents(self.p1, "file.txt"),
             open(testdata_path("file2.txt"), "rb").read(),
         )
 
         # List files
-        response = self.client.get(f"/api/v1/files/{self.project1.id}/")
+        response = self.client.get(f"/api/v1/files/{self.p1.id}/")
         self.assertTrue(status.is_success(response.status_code))
 
         versions = sorted(
@@ -439,24 +391,20 @@ class QfcTestCase(APITransactionTestCase):
 
         # Pull the oldest version
         self.assertEqual(
-            self.get_file_contents(
-                self.project1, "file.txt", versions[0]["version_id"]
-            ),
+            self.get_file_contents(self.p1, "file.txt", versions[0]["version_id"]),
             open(testdata_path("file.txt"), "rb").read(),
         )
 
         # Pull the newest version
         self.assertEqual(
-            self.get_file_contents(
-                self.project1, "file.txt", versions[1]["version_id"]
-            ),
+            self.get_file_contents(self.p1, "file.txt", versions[1]["version_id"]),
             open(testdata_path("file2.txt"), "rb").read(),
         )
 
     def test_push_delete_file(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        project = Project.objects.get(pk=self.project1.pk)
+        project = Project.objects.get(pk=self.p1.pk)
 
         self.assertEqual(project.project_files_count, 0)
         self.assertEqual(project.file_storage_bytes, 0)
@@ -465,11 +413,11 @@ class QfcTestCase(APITransactionTestCase):
         file_path = testdata_path("file.txt")
         # Push a file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/aaa/file.txt/",
+            f"/api/v1/files/{self.p1.id}/aaa/file.txt/",
             {"file": open(file_path, "rb")},
             format="multipart",
         )
-        project = Project.objects.get(pk=self.project1.pk)
+        project = Project.objects.get(pk=self.p1.pk)
 
         self.assertTrue(status.is_success(response.status_code))
         self.assertEqual(project.project_files_count, 1)
@@ -479,11 +427,11 @@ class QfcTestCase(APITransactionTestCase):
         file_path = testdata_path("file2.txt")
         # Push a second file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/file2.txt/",
+            f"/api/v1/files/{self.p1.id}/file2.txt/",
             {"file": open(file_path, "rb")},
             format="multipart",
         )
-        project = Project.objects.get(pk=self.project1.pk)
+        project = Project.objects.get(pk=self.p1.pk)
 
         self.assertTrue(status.is_success(response.status_code))
         self.assertEqual(project.project_files_count, 2)
@@ -491,13 +439,13 @@ class QfcTestCase(APITransactionTestCase):
         self.assertFalse(project.has_the_qgis_file)
 
         # List files
-        response = self.client.get(f"/api/v1/files/{self.project1.id}/")
+        response = self.client.get(f"/api/v1/files/{self.p1.id}/")
         self.assertTrue(status.is_success(response.status_code))
         self.assertEqual(len(response.json()), 2)
 
         # Delete a file
-        response = self.client.delete(f"/api/v1/files/{self.project1.id}/aaa/file.txt/")
-        project = Project.objects.get(pk=self.project1.pk)
+        response = self.client.delete(f"/api/v1/files/{self.p1.id}/aaa/file.txt/")
+        project = Project.objects.get(pk=self.p1.pk)
 
         self.assertTrue(status.is_success(response.status_code))
         self.assertEqual(project.project_files_count, 1)
@@ -505,54 +453,48 @@ class QfcTestCase(APITransactionTestCase):
         self.assertFalse(project.has_the_qgis_file)
 
         # List files
-        response = self.client.get(f"/api/v1/files/{self.project1.id}/")
+        response = self.client.get(f"/api/v1/files/{self.p1.id}/")
         self.assertTrue(status.is_success(response.status_code))
         self.assertEqual(len(response.json()), 1)
 
     def test_one_qgis_project_per_project(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 0
-        )
-        self.assertFalse(Project.objects.get(pk=self.project1.pk).has_the_qgis_file)
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
+        self.assertFalse(Project.objects.get(pk=self.p1.pk).has_the_qgis_file)
 
         file_path = testdata_path("self_contained.qgs")
         qgis_project_file = "foo/bar/file.qgs"
         # Push a QGIS project file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/{qgis_project_file}/",
+            f"/api/v1/files/{self.p1.id}/{qgis_project_file}/",
             {
                 "file": open(file_path, "rb"),
             },
             format="multipart",
         )
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 1
-        )
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 1)
         self.assertEqual(
             Project.objects.select_related("the_qgis_file")
-            .get(pk=self.project1.pk)
+            .get(pk=self.p1.pk)
             .the_qgis_file_name,
             qgis_project_file,
         )
 
         # Push again the same QGIS project file (this is allowed)
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/{qgis_project_file}/",
+            f"/api/v1/files/{self.p1.id}/{qgis_project_file}/",
             {
                 "file": open(file_path, "rb"),
             },
             format="multipart",
         )
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 1
-        )
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 1)
         self.assertEqual(
             Project.objects.select_related("the_qgis_file")
-            .get(pk=self.project1.pk)
+            .get(pk=self.p1.pk)
             .the_qgis_file_name,
             qgis_project_file,
         )
@@ -560,58 +502,50 @@ class QfcTestCase(APITransactionTestCase):
         failing_qgis_project_file = "foo/bar/file2.qgs"
         # Push another QGIS project file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/{failing_qgis_project_file}/",
+            f"/api/v1/files/{self.p1.id}/{failing_qgis_project_file}/",
             {
                 "file": open(file_path, "rb"),
             },
             format="multipart",
         )
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 1
-        )
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 1)
         self.assertEqual(
             Project.objects.select_related("the_qgis_file")
-            .get(pk=self.project1.pk)
+            .get(pk=self.p1.pk)
             .the_qgis_file_name,
             qgis_project_file,
         )
 
         # Push another QGIS project file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/foo/bar/file2.qgz/",
+            f"/api/v1/files/{self.p1.id}/foo/bar/file2.qgz/",
             {
                 "file": open(file_path, "rb"),
             },
             format="multipart",
         )
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 1
-        )
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 1)
         self.assertEqual(
             Project.objects.select_related("the_qgis_file")
-            .get(pk=self.project1.pk)
+            .get(pk=self.p1.pk)
             .the_qgis_file_name,
             qgis_project_file,
         )
 
         response = self.client.delete(
-            f"/api/v1/files/{self.project1.id}/{qgis_project_file}/",
+            f"/api/v1/files/{self.p1.id}/{qgis_project_file}/",
         )
         self.assertTrue(status.is_success(response.status_code))
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 0
-        )
-        self.assertFalse(Project.objects.get(pk=self.project1.pk).has_the_qgis_file)
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
+        self.assertFalse(Project.objects.get(pk=self.p1.pk).has_the_qgis_file)
 
     def test_upload_1mb_file(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 0
-        )
-        self.assertFalse(Project.objects.get(pk=self.project1.pk).has_the_qgis_file)
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
+        self.assertFalse(Project.objects.get(pk=self.p1.pk).has_the_qgis_file)
 
         big_file = tempfile.NamedTemporaryFile()
         with open(big_file.name, "wb") as bf:
@@ -619,18 +553,18 @@ class QfcTestCase(APITransactionTestCase):
 
         # Push the file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/bigfile.big/",
+            f"/api/v1/files/{self.p1.id}/bigfile.big/",
             data={"file": open(big_file.name, "rb")},
             format="multipart",
         )
-        project = Project.objects.get(pk=self.project1.pk)
+        project = Project.objects.get(pk=self.p1.pk)
 
         self.assertTrue(status.is_success(response.status_code))
         self.assertEqual(project.project_files_count, 1)
         self.assertEqual(project.file_storage_bytes, 1000000)
 
         # List files
-        response = self.client.get(f"/api/v1/files/{self.project1.id}/")
+        response = self.client.get(f"/api/v1/files/{self.p1.id}/")
 
         self.assertTrue(status.is_success(response.status_code))
         self.assertEqual(len(response.json()), 1)
@@ -640,10 +574,8 @@ class QfcTestCase(APITransactionTestCase):
     def test_upload_10mb_file(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 0
-        )
-        self.assertFalse(Project.objects.get(pk=self.project1.pk).has_the_qgis_file)
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
+        self.assertFalse(Project.objects.get(pk=self.p1.pk).has_the_qgis_file)
 
         big_file = tempfile.NamedTemporaryFile()
         with open(big_file.name, "wb") as bf:
@@ -651,17 +583,17 @@ class QfcTestCase(APITransactionTestCase):
 
         # Push the file
         response = self.client.post(
-            f"/api/v1/files/{self.project1.id}/bigfile.big/",
+            f"/api/v1/files/{self.p1.id}/bigfile.big/",
             data={"file": open(big_file.name, "rb")},
             format="multipart",
         )
-        project = Project.objects.get(pk=self.project1.pk)
+        project = Project.objects.get(pk=self.p1.pk)
 
         self.assertTrue(status.is_success(response.status_code))
         self.assertEqual(project.project_files_count, 1)
         self.assertEqual(project.file_storage_bytes, 10000000)
         # List files
-        response = self.client.get(f"/api/v1/files/{self.project1.id}/")
+        response = self.client.get(f"/api/v1/files/{self.p1.id}/")
 
         self.assertTrue(status.is_success(response.status_code))
         self.assertEqual(len(response.json()), 1)
@@ -672,17 +604,17 @@ class QfcTestCase(APITransactionTestCase):
         """Test automated purging of old versions when uploading files."""
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        apipath = f"/api/v1/files/{self.project1.id}/file.txt/"
+        apipath = f"/api/v1/files/{self.p1.id}/file.txt/"
 
         def count_versions():
-            """Counts the versions in first file of project1."""
-            project = Project.objects.get(pk=self.project1.pk)
+            """Counts the versions in first file of p1."""
+            project = Project.objects.get(pk=self.p1.pk)
 
             return project.get_file("file.txt").versions.count()
 
         def read_version(n):
-            """Returns the content of version in first file of project1."""
-            project = Project.objects.get(pk=self.project1.pk)
+            """Returns the content of version in first file of p1."""
+            project = Project.objects.get(pk=self.p1.pk)
 
             file = (
                 project.get_file("file.txt")
@@ -694,7 +626,7 @@ class QfcTestCase(APITransactionTestCase):
             return file.read().decode()
 
         # As PRO account, 10 version should be kept out of 20
-        set_subscription(self.user1, "keep_10", storage_keep_versions=10)
+        set_subscription(self.u1, "keep_10", storage_keep_versions=10)
 
         for i in range(20):
             test_file = io.StringIO(f"v{i}")
@@ -705,10 +637,10 @@ class QfcTestCase(APITransactionTestCase):
         self.assertEqual(read_version(9), "v19")
 
         # As COMMUNITY account, 3 version should be kept
-        set_subscription(self.user1, "keep_3", storage_keep_versions=3)
+        set_subscription(self.u1, "keep_3", storage_keep_versions=3)
 
         # But first we check that uploading to another project doesn't affect a projct
-        otherproj = Project.objects.create(name="other", owner=self.user1)
+        otherproj = Project.objects.create(name="other", owner=self.u1)
         otherpath = f"/api/v1/files/{otherproj.id}/file.txt/"
         self.client.post(otherpath, {"file": io.StringIO("v1")}, format="multipart")
         self.assertEqual(count_versions(), 10)
@@ -727,10 +659,8 @@ class QfcTestCase(APITransactionTestCase):
     def test_multiple_file_uploads_one_process_job(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        self.assertEqual(
-            Project.objects.get(pk=self.project1.pk).project_files_count, 0
-        )
-        self.assertFalse(Project.objects.get(pk=self.project1.pk).has_the_qgis_file)
+        self.assertEqual(Project.objects.get(pk=self.p1.pk).project_files_count, 0)
+        self.assertFalse(Project.objects.get(pk=self.p1.pk).has_the_qgis_file)
 
         file_path = testdata_path("self_contained.qgs")
         qgis_project_file = "foo/bar/file.qgs"
@@ -738,7 +668,7 @@ class QfcTestCase(APITransactionTestCase):
         for i in range(10):
             # Push a QGIS project file
             response = self.client.post(
-                f"/api/v1/files/{self.project1.id}/{qgis_project_file}/",
+                f"/api/v1/files/{self.p1.id}/{qgis_project_file}/",
                 {
                     "file": open(file_path, "rb"),
                 },
@@ -746,7 +676,7 @@ class QfcTestCase(APITransactionTestCase):
             )
             self.assertTrue(status.is_success(response.status_code))
 
-        jobs = ProcessProjectfileJob.objects.filter(project=self.project1)
+        jobs = ProcessProjectfileJob.objects.filter(project=self.p1)
 
         # A worker can start a job between two uploads, and the next upload
         # queues another. The dequeuer runs one job per project at a time, so

@@ -4,50 +4,43 @@ import shutil
 import tempfile
 
 import geopandas as gpd
+import pandas as pd
 from django.http import FileResponse
+from rest_framework import status
 from rest_framework.test import APITransactionTestCase
 from shapely.geometry import Polygon
 
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.models import (
-    Organization,
-    Person,
     Secret,
 )
-from qfieldcloud.core.tests.mixins import QfcFilesTestCaseMixin
+from qfieldcloud.core.tests.mixins import (
+    QfcContentFixtureMixin,
+    QfcFilesTestCaseMixin,
+)
 from qfieldcloud.core.tests.utils import (
     get_test_postgis_connection,
     set_subscription,
-    setup_subscription_plans,
     testdata_path,
     wait_for_project_ok_status,
 )
 from qfieldcloud.core.utils2.jobs import repackage
-from qfieldcloud.project.models import Project
 
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
+class QfcTestCase(
+    QfcContentFixtureMixin, QfcFilesTestCaseMixin, APITransactionTestCase
+):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        # Create a user
-        self.user1 = Person.objects.create_user(username="user1", password="abc123")
-        self.token1 = AuthToken.objects.get_or_create(user=self.user1)[0]
+        self.token1 = AuthToken.objects.get_or_create(user=self.u1)[0]
 
-        self.org1 = Organization.objects.create(
-            username="org1", organization_owner=self.user1
-        )
-        set_subscription(self.org1, is_external_db_supported=True)
+        set_subscription(self.o1, is_external_db_supported=True)
 
-        # Create a project
-        self.project1 = Project.objects.create(
-            name="project1",
-            is_public=False,
-            owner=self.org1,
-            packaging_offliner=Project.PackagingOffliner.PYTHONMINI,
-        )
+        self.p1.owner = self.o1
+        self.p1.save(update_fields=["owner"])
 
         self.conn = get_test_postgis_connection()
 
@@ -64,34 +57,34 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
 
         # upload the geopackage and the qgis project file to the project
         self._upload_file(
-            self.user1,
-            self.project1,
+            self.u1,
+            self.p1,
             "bumblebees.gpkg",
             io.FileIO(testdata_path("bumblebees.gpkg"), "rb"),
         )
         self._upload_file(
-            self.user1,
-            self.project1,
+            self.u1,
+            self.p1,
             "simple_bumblebees.qgs",
             io.FileIO(testdata_path("simple_bumblebees.qgs"), "rb"),
         )
 
-        wait_for_project_ok_status(self.project1)
-        self.project1.refresh_from_db()
+        wait_for_project_ok_status(self.p1)
+        self.p1.refresh_from_db()
 
-        # trigger a project package job for user1
-        repackage(self.project1, self.user1)
-        wait_for_project_ok_status(self.project1)
-        self.project1.refresh_from_db()
+        # trigger a project package job for u1
+        repackage(self.p1, self.u1)
+        wait_for_project_ok_status(self.p1)
+        self.p1.refresh_from_db()
 
         # download the packaged gpkg
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
         response = self.client.get(
-            f"/api/v1/packages/{self.project1.id}/latest/files/data.gpkg/",
+            f"/api/v1/packages/{self.p1.id}/latest/files/data.gpkg/",
             follow=True,
         )
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsInstance(response, FileResponse)
 
         # check the number of features in the downloaded geopackage
@@ -137,8 +130,8 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         Secret.objects.create(
             name="PG_SERVICE_TESTDB1",
             type=Secret.Type.PGSERVICE,
-            project=self.project1,
-            created_by=self.project1.owner,
+            project=self.p1,
+            created_by=self.p1.owner,
             value=(
                 "[geodb1]\n"
                 "dbname=test_postgis_db_name\n"
@@ -151,28 +144,28 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         )
 
         self._upload_file(
-            self.user1,
-            self.project1,
+            self.u1,
+            self.p1,
             "project.qgs",
             io.FileIO(testdata_path("delta/project2.qgs"), "rb"),
         )
 
-        wait_for_project_ok_status(self.project1)
-        self.project1.refresh_from_db()
+        wait_for_project_ok_status(self.p1)
+        self.p1.refresh_from_db()
 
-        # trigger a project package job for user1
-        repackage(self.project1, self.user1)
-        wait_for_project_ok_status(self.project1)
-        self.project1.refresh_from_db()
+        # trigger a project package job for u1
+        repackage(self.p1, self.u1)
+        wait_for_project_ok_status(self.p1)
+        self.p1.refresh_from_db()
 
         # download the packaged gpkg
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
         response = self.client.get(
-            f"/api/v1/packages/{self.project1.id}/latest/files/data.gpkg/",
+            f"/api/v1/packages/{self.p1.id}/latest/files/data.gpkg/",
             follow=True,
         )
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsInstance(response, FileResponse)
 
         # check the number and types of features in the downloaded gpkg
@@ -206,34 +199,34 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
             gdf.to_file(tmp.name, layer="multipolygons", driver="GPKG", mode="a")
 
         self._upload_file(
-            self.user1,
-            self.project1,
+            self.u1,
+            self.p1,
             "multipolygons.gpkg",
             io.FileIO(tmp.name, "rb"),
         )
         self._upload_file(
-            self.user1,
-            self.project1,
+            self.u1,
+            self.p1,
             "multipolygons.qgs",
             io.FileIO(testdata_path("multipolygons.qgs"), "rb"),
         )
 
-        wait_for_project_ok_status(self.project1)
-        self.project1.refresh_from_db()
+        wait_for_project_ok_status(self.p1)
+        self.p1.refresh_from_db()
 
-        # trigger a project package job for user1
-        repackage(self.project1, self.user1)
-        wait_for_project_ok_status(self.project1)
-        self.project1.refresh_from_db()
+        # trigger a project package job for u1
+        repackage(self.p1, self.u1)
+        wait_for_project_ok_status(self.p1)
+        self.p1.refresh_from_db()
 
         # download the packaged gpkg
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
         response = self.client.get(
-            f"/api/v1/packages/{self.project1.id}/latest/files/data.gpkg/",
+            f"/api/v1/packages/{self.p1.id}/latest/files/data.gpkg/",
             follow=True,
         )
 
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsInstance(response, FileResponse)
 
         # check the number and types of features in the downloaded gpkg
@@ -251,3 +244,65 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
 
             self.assertEqual(len(packaged_gdf), 1)
             self.assertEqual(packaged_gdf.geometry.geom_type.iloc[0], "MultiPolygon")
+
+    def test_packaging_keeps_json_field_values_when_first_value_is_null(self):
+        self._upload_file(
+            self.u1,
+            self.p1,
+            "points_with_json.gpkg",
+            io.FileIO(
+                testdata_path(
+                    "project_with_nullable_json_fields/points_with_json.gpkg"
+                ),
+                "rb",
+            ),
+        )
+        self._upload_file(
+            self.u1,
+            self.p1,
+            "points_with_json.qgs",
+            io.FileIO(
+                testdata_path("project_with_nullable_json_fields/points_with_json.qgs"),
+                "rb",
+            ),
+        )
+
+        wait_for_project_ok_status(self.p1)
+        self.p1.refresh_from_db()
+
+        # trigger a project package job for u1
+        repackage(self.p1, self.u1)
+        wait_for_project_ok_status(self.p1)
+        self.p1.refresh_from_db()
+
+        # download the packaged gpkg
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+        response = self.client.get(
+            f"/api/v1/packages/{self.p1.id}/latest/files/data.gpkg/",
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        # check the JSON field definition and values in the downloaded gpkg
+        with tempfile.NamedTemporaryFile(delete=True, suffix=".gpkg") as tmp:
+            with open(tmp.name, "wb") as f:
+                for chunk in response.streaming_content:
+                    f.write(chunk)
+
+            # here we check for the packaged `points` and geometry-less `tags` layers
+            layers = gpd.list_layers(tmp.name)
+
+            self.assertEqual(len(layers), 2)
+
+            point_layer = layers.loc[layers["geometry_type"] == "Point", "name"].iloc[0]
+            packaged_points_gdf = gpd.read_file(tmp.name, layer=point_layer).set_index(
+                "id"
+            )
+
+            self.assertEqual(sorted(packaged_points_gdf.index), ["001", "002"])
+
+            # check that the first point has a null JSON field value
+            self.assertTrue(pd.isna(packaged_points_gdf.loc["001", "tag_ids"]))
+            # check that the second point has the expected JSON field values (must not be null)
+            self.assertEqual(packaged_points_gdf.loc["002", "tag_ids"], [1, 2])

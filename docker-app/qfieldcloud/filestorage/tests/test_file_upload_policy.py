@@ -5,22 +5,21 @@ from rest_framework import status
 from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.authentication.models import AuthToken
-from qfieldcloud.core.models import ApplyJob, Job, PackageJob, Person
+from qfieldcloud.core.models import ApplyJob, Job, PackageJob
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 from qfieldcloud.core.tests.utils import (
     get_test_postgis_connection,
-    setup_subscription_plans,
     testdata_path,
     wait_for_project_ok_status,
 )
 from qfieldcloud.filestorage.models import File, FileVersion
-from qfieldcloud.project.models import Project
 from qfieldcloud.subscription.exceptions import SubscriptionException
 from qfieldcloud.subscription.models import SubscriptionStatus
 
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(APITransactionTestCase):
+class QfcTestCase(QfcContentFixtureMixin, APITransactionTestCase):
     """Check file upload policy.
 
     The current policy is that a user can always push/upload a file to QFieldCloud
@@ -29,36 +28,28 @@ class QfcTestCase(APITransactionTestCase):
     """
 
     def setUp(self):
-        setup_subscription_plans()
-
-        # Create a user
-        self.user = Person.objects.create_user(username="user", password="abc123")
-
-        # Create a project
-        self.project = Project.objects.create(
-            name="project1", is_public=False, owner=self.user
-        )
+        super().setUp()
 
         # We ensure the project owner and the post request sender are the same
         # because (currently) we want the request to succeed no matter who sends it.
         self.token_qfield = AuthToken.objects.get_or_create(
-            user=self.project.owner,
+            user=self.p1.owner,
             client_type=AuthToken.ClientType.QFIELD,
         )[0]
 
         self.token_worker = AuthToken.objects.get_or_create(
-            user=self.project.owner,
+            user=self.p1.owner,
             client_type=AuthToken.ClientType.WORKER,
         )[0]
 
         self.token_qfieldsync = AuthToken.objects.get_or_create(
-            user=self.project.owner,
+            user=self.p1.owner,
             client_type=AuthToken.ClientType.QFIELDSYNC,
         )[0]
 
-        self.assertEqual(self.project.owner.id, self.token_qfield.user.id)
+        self.assertEqual(self.p1.owner.id, self.token_qfield.user.id)
 
-        account = self.user.useraccount
+        account = self.u1.useraccount
         subscription = account.current_subscription
         subscription.status = SubscriptionStatus.INACTIVE_DRAFT
         subscription.save()
@@ -77,11 +68,11 @@ class QfcTestCase(APITransactionTestCase):
         more_bytes_than_plan = plan.storage_mb * 1000 * 1000 + 1
 
         FileVersion.objects.add_version(
-            project=self.project,
+            project=self.p1,
             filename="bigfile.name",
             content=ContentFile(b"x" * more_bytes_than_plan, "dummy.name"),
             file_type=File.FileType.PROJECT_FILE,
-            uploaded_by=self.user,
+            uploaded_by=self.u1,
         )
 
         self.conn = get_test_postgis_connection()
@@ -117,21 +108,21 @@ class QfcTestCase(APITransactionTestCase):
 
         response = self.add_qgis_project_file()
         self.assertTrue(status.is_success(response.status_code))
-        wait_for_project_ok_status(self.project)
+        wait_for_project_ok_status(self.p1)
 
-        self.project.refresh_from_db()
-        self.assertTrue(self.project.has_online_vector_data)
+        self.p1.refresh_from_db()
+        self.assertTrue(self.p1.has_online_vector_data)
 
         # Check user has no storage left
-        self.assertTrue(self.user.useraccount.storage_free_bytes < 0)
+        self.assertTrue(self.u1.useraccount.storage_free_bytes < 0)
 
         response = self.add_text_file()
         self.assertTrue(status.is_success(response.status_code))
-        wait_for_project_ok_status(self.project)
+        wait_for_project_ok_status(self.p1)
 
         response = self.change_qgis_project_file()
         self.assertTrue(status.is_success(response.status_code))
-        wait_for_project_ok_status(self.project)
+        wait_for_project_ok_status(self.p1)
 
         # Cannot not sync or download data because we prevent creating a Package Job
         response = self.trigger_package_job()
@@ -144,19 +135,19 @@ class QfcTestCase(APITransactionTestCase):
 
         response = self.add_qgis_project_file()
         self.assertTrue(status.is_success(response.status_code))
-        wait_for_project_ok_status(self.project)
-        self.assertTrue(self.project.has_online_vector_data)
+        wait_for_project_ok_status(self.p1)
+        self.assertTrue(self.p1.has_online_vector_data)
 
         # Check user has no storage left
-        self.assertTrue(self.user.useraccount.storage_free_bytes < 0)
+        self.assertTrue(self.u1.useraccount.storage_free_bytes < 0)
 
         response = self.add_text_file()
         self.assertTrue(status.is_success(response.status_code))
-        wait_for_project_ok_status(self.project)
+        wait_for_project_ok_status(self.p1)
 
         response = self.change_qgis_project_file()
         self.assertTrue(status.is_success(response.status_code))
-        wait_for_project_ok_status(self.project)
+        wait_for_project_ok_status(self.p1)
 
         # Cannot not sync or download data because we prevent creating a Package Job
         response = self.trigger_package_job()
@@ -172,7 +163,7 @@ class QfcTestCase(APITransactionTestCase):
         response = self.add_text_file()
         self.assertEqual(response.status_code, status.HTTP_402_PAYMENT_REQUIRED)
 
-        self.assertEqual(self.project.jobs.count(), 0)
+        self.assertEqual(self.p1.jobs.count(), 0)
 
         # Cannot not sync or download data because we prevent creating a Package Job
         response = self.trigger_package_job()
@@ -182,7 +173,7 @@ class QfcTestCase(APITransactionTestCase):
     def add_qgis_project_file(self):
         file = testdata_path("delta/project2.qgs")
         return self.client.post(
-            f"/api/v1/files/{self.project.id}/project.qgs/",
+            f"/api/v1/files/{self.p1.id}/project.qgs/",
             {"file": open(file, "rb")},
             format="multipart",
         )
@@ -190,7 +181,7 @@ class QfcTestCase(APITransactionTestCase):
     def change_qgis_project_file(self):
         file = testdata_path("delta/project.qgs")
         return self.client.post(
-            f"/api/v1/files/{self.project.id}/project.qgs/",
+            f"/api/v1/files/{self.p1.id}/project.qgs/",
             {"file": open(file, "rb")},
             format="multipart",
         )
@@ -198,7 +189,7 @@ class QfcTestCase(APITransactionTestCase):
     def add_text_file(self):
         file = testdata_path("file.txt")
         return self.client.post(
-            f"/api/v1/files/{self.project.id}/file.txt/",
+            f"/api/v1/files/{self.p1.id}/file.txt/",
             {"file": open(file, "rb")},
             format="multipart",
         )
@@ -207,7 +198,7 @@ class QfcTestCase(APITransactionTestCase):
         return self.client.post(
             "/api/v1/jobs/",
             {
-                "project_id": self.project.id,
+                "project_id": self.p1.id,
                 "type": Job.Type.PACKAGE.value,
             },
         )
@@ -216,10 +207,10 @@ class QfcTestCase(APITransactionTestCase):
         # A cross check that no delta apply or package jobs can be created on the project
         with self.assertRaises(SubscriptionException):
             PackageJob.objects.create(
-                type=Job.Type.PACKAGE, project=self.project, created_by=self.user
+                type=Job.Type.PACKAGE, project=self.p1, created_by=self.u1
             )
 
         with self.assertRaises(SubscriptionException):
             ApplyJob.objects.create(
-                type=Job.Type.DELTA_APPLY, project=self.project, created_by=self.user
+                type=Job.Type.DELTA_APPLY, project=self.p1, created_by=self.u1
             )

@@ -7,18 +7,15 @@ from rest_framework import status
 from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.authentication.models import AuthToken
-from qfieldcloud.core.models import Delta, Job, Person
-from qfieldcloud.core.tests.utils import (
-    get_test_postgis_connection,
-    setup_subscription_plans,
-)
-from qfieldcloud.project.models import Project
+from qfieldcloud.core.models import Delta, Job
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
+from qfieldcloud.core.tests.utils import get_test_postgis_connection
 from qfieldcloud.subscription.models import Plan
 
 DATA_FOLDER = Path(__file__).parent / "data"
 
 
-class QfcTestCase(APITransactionTestCase):
+class QfcTestCase(QfcContentFixtureMixin, APITransactionTestCase):
     def _login(self, user):
         token = AuthToken.objects.get_or_create(user=user)[0]
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {token}")
@@ -57,17 +54,9 @@ class QfcTestCase(APITransactionTestCase):
             json_str = json.dumps(deltafile)
             return io.StringIO(json_str)
 
-    def setUp(self):
-        setup_subscription_plans()
-
     def test_is_external_db_supported(self):
         """Test `is_external_db_supported` property of accounts types."""
-        u1 = Person.objects.create(username="u1")
-        self._login(u1)
-
-        # Create a project with a writable remote DB
-
-        p1 = Project.objects.create(name="p1", owner=u1)
+        self._login(self.u1)
 
         conn = get_test_postgis_connection()
         conn.cursor().execute("CREATE TABLE point (id integer PRIMARY KEY, name text)")
@@ -76,68 +65,68 @@ class QfcTestCase(APITransactionTestCase):
         # Upload the project file and ensure it loaded
 
         response = self.client.post(
-            f"/api/v1/files/{p1.id}/project.qgs/",
+            f"/api/v1/files/{self.p1.id}/project.qgs/",
             {"file": open(DATA_FOLDER / "project_plaintext.qgs", "rb")},
             format="multipart",
         )
         self.assertTrue(status.is_success(response.status_code))
-        self._wait(p1, Job.Type.PROCESS_PROJECTFILE)
+        self._wait(self.p1, Job.Type.PROCESS_PROJECTFILE)
 
         # TODO @suricactus: check if the process_projectfile job could connect to the postgis layer
 
         # Ensure we start without delta
 
-        self.assertEqual(Delta.objects.filter(project=p1).count(), 0)
+        self.assertEqual(Delta.objects.filter(project=self.p1).count(), 0)
 
         # When external db supported, we can apply deltas
 
         Plan.objects.all().update(is_external_db_supported=True)
         response = self.client.post(
-            f"/api/v1/deltas/{p1.id}/",
+            f"/api/v1/deltas/{self.p1.id}/",
             {
                 "file": self._get_delta_file_with_project_id(
-                    p1, DATA_FOLDER / "project_plaintext_delta_1.json"
+                    self.p1, DATA_FOLDER / "project_plaintext_delta_1.json"
                 )
             },
             format="multipart",
         )
-        self.assertEqual(Delta.objects.filter(project=p1).count(), 1)
+        self.assertEqual(Delta.objects.filter(project=self.p1).count(), 1)
         self.assertEqual(
-            Delta.objects.filter(project=p1).latest("created_at").last_status,
+            Delta.objects.filter(project=self.p1).latest("created_at").last_status,
             Delta.Status.PENDING,
         )
-        self._wait(p1, Job.Type.DELTA_APPLY)
+        self._wait(self.p1, Job.Type.DELTA_APPLY)
         self.assertEqual(
-            Delta.objects.filter(project=p1).latest("created_at").last_status,
+            Delta.objects.filter(project=self.p1).latest("created_at").last_status,
             Delta.Status.APPLIED,
         )
 
         # When external db is NOT supported, we can NOT apply deltas
 
         Plan.objects.all().update(is_external_db_supported=False)
-        jobs_count_before = p1.jobs.count()
+        jobs_count_before = self.p1.jobs.count()
         response = self.client.post(
-            f"/api/v1/deltas/{p1.id}/",
+            f"/api/v1/deltas/{self.p1.id}/",
             {
                 "file": self._get_delta_file_with_project_id(
-                    p1, DATA_FOLDER / "project_plaintext_delta_2.json"
+                    self.p1, DATA_FOLDER / "project_plaintext_delta_2.json"
                 )
             },
             format="multipart",
         )
 
-        self.assertEqual(Delta.objects.filter(project=p1).count(), 2)
+        self.assertEqual(Delta.objects.filter(project=self.p1).count(), 2)
 
         print("-------------------")
 
-        for delta in Delta.objects.filter(project=p1):
+        for delta in Delta.objects.filter(project=self.p1):
             print(delta)
 
         self.assertEqual(
-            Delta.objects.filter(project=p1).latest("created_at").last_status,
+            Delta.objects.filter(project=self.p1).latest("created_at").last_status,
             Delta.Status.PENDING,
         )
         # No Apply Job is created
-        self.assertEqual(p1.jobs.count(), jobs_count_before)
+        self.assertEqual(self.p1.jobs.count(), jobs_count_before)
 
         # TODO When external db is supported again apply pending deltas

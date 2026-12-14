@@ -7,6 +7,8 @@ from django.utils import timezone
 
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.admin import QFieldCloudModelAdmin, qfc_admin_site
+from qfieldcloud.core.admin_dashboards.base import DashboardEntry
+from qfieldcloud.core.admin_dashboards.cards import SignInsByClientTypeCard
 
 if TYPE_CHECKING:
     from django_stubs_ext import StrOrPromise
@@ -71,6 +73,8 @@ class AuthTokenAdmin(QFieldCloudModelAdmin):
     actions = ("expire_selected_tokens",)
 
     search_fields = ("user__username__iexact", "client_type", "key__startswith")
+
+    dashboard = (DashboardEntry(SignInsByClientTypeCard, cols=12),)
 
     def expire_selected_tokens(self, request: HttpRequest, queryset: QuerySet) -> None:
         """Sets a set of tokens to expired by updating the `expires_at` date to now. Expires only valid tokens."""

@@ -9,9 +9,11 @@ from qfieldcloud.core.models import (
     Job,
     Person,
 )
-from qfieldcloud.core.tests.mixins import QfcFilesTestCaseMixin
+from qfieldcloud.core.tests.mixins import (
+    QfcContentFixtureMixin,
+    QfcFilesTestCaseMixin,
+)
 from qfieldcloud.core.tests.utils import (
-    setup_subscription_plans,
     testdata_path,
     wait_for_project_ok_status,
 )
@@ -21,24 +23,21 @@ from qfieldcloud.project.models import SHARED_DATASETS_PROJECT_NAME, Project
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
+class QfcTestCase(
+    QfcContentFixtureMixin, QfcFilesTestCaseMixin, APITransactionTestCase
+):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        self.user1 = Person.objects.create_user(username="testuser", password="abc123")
-        self.token = AuthToken.objects.get_or_create(user=self.user1)[0]
+        self.token = AuthToken.objects.get_or_create(user=self.u1)[0]
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token.key)
 
         self.user2 = Person.objects.create_user(username="testuser2", password="abc123")
 
-        self.project1 = Project.objects.create(
-            name="project1", is_public=False, owner=self.user1
-        )
-
         self.shared_datasets_project = Project.objects.create(
             name=SHARED_DATASETS_PROJECT_NAME,
             is_public=False,
-            owner=self.user1,
+            owner=self.u1,
             file_storage="default",
         )
 
@@ -52,7 +51,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         return filenames
 
     def get_filenames_from_missing_localized_layers(self):
-        missing_localized_layers = self.project1.get_missing_localized_layers()
+        missing_localized_layers = self.p1.get_missing_localized_layers()
         filenames = [
             layer.datasource.split("|")[0].split(":")[-1]
             for layer in missing_localized_layers
@@ -61,7 +60,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
 
     def test_shared_datasets_project_id(self):
         """Verifies that the localized dataset project ID is correctly returned as part of the main project's API metadata."""
-        data = self.client.get(f"/api/v1/projects/{self.project1.id}/").json()
+        data = self.client.get(f"/api/v1/projects/{self.p1.id}/").json()
         self.assertEqual(
             data.get("shared_datasets_project_id"),
             str(self.shared_datasets_project.id),
@@ -70,24 +69,24 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
     def test_localized_datasets_property(self):
         """Uploads a QGIS project with references to localized layers, and checks that two such layers are detected in the project metadata."""
         resp = self._upload_file(
-            self.user1,
-            self.project1,
+            self.u1,
+            self.p1,
             "simple_bumblebees_wrong_localized.qgs",
             io.FileIO(testdata_path("simple_bumblebees_wrong_localized.qgs"), "rb"),
         )
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
 
-        wait_for_project_ok_status(self.project1)
-        self.project1.refresh_from_db()
+        wait_for_project_ok_status(self.p1)
+        self.p1.refresh_from_db()
 
         processprojectfile_job = Job.objects.filter(
-            project=self.project1, type=Job.Type.PROCESS_PROJECTFILE
+            project=self.p1, type=Job.Type.PROCESS_PROJECTFILE
         ).latest("updated_at")
 
         self.assertEqual(processprojectfile_job.status, Job.Status.FINISHED)
         self.assertIsNotNone(processprojectfile_job.feedback)
 
-        localized_layers = [layer for layer in self.project1.localized_layers]
+        localized_layers = [layer for layer in self.p1.localized_layers]
 
         self.assertEqual(len(localized_layers), 2)
 
@@ -99,7 +98,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         - Uploads the second file and confirms only one remains missing
         """
         resp = self._upload_file(
-            self.user1,
+            self.u1,
             self.shared_datasets_project,
             "delta/polygons.geojson",
             io.FileIO(testdata_path("delta/polygons.geojson"), "rb"),
@@ -107,18 +106,18 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
 
         resp = self._upload_file(
-            self.user1,
-            self.project1,
+            self.u1,
+            self.p1,
             "simple_bumblebees_wrong_localized.qgs",
             io.FileIO(testdata_path("simple_bumblebees_wrong_localized.qgs"), "rb"),
         )
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
 
-        wait_for_project_ok_status(self.project1)
-        self.project1.refresh_from_db()
+        wait_for_project_ok_status(self.p1)
+        self.p1.refresh_from_db()
 
         processprojectfile_job = Job.objects.filter(
-            project=self.project1, type=Job.Type.PROCESS_PROJECTFILE
+            project=self.p1, type=Job.Type.PROCESS_PROJECTFILE
         ).latest("updated_at")
 
         self.assertEqual(processprojectfile_job.status, Job.Status.FINISHED)
@@ -133,8 +132,8 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
 
         self.assertEqual(len(available_localized_filenames), 1)
 
-        # Localized layers found in the project1 project
-        project_localized_filenames = self.get_localized_filenames(self.project1)
+        # Localized layers found in the p1 project
+        project_localized_filenames = self.get_localized_filenames(self.p1)
 
         missing_localized_layers_filenames = (
             self.get_filenames_from_missing_localized_layers()
@@ -151,7 +150,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
 
         # Upload the missing bumblebees.gpkg file
         resp = self._upload_file(
-            self.user1,
+            self.u1,
             self.shared_datasets_project,
             "bumblebees.gpkg",
             io.FileIO(testdata_path("bumblebees.gpkg"), "rb"),
@@ -172,7 +171,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         localized layers is empty.
         """
         resp = self._upload_file(
-            self.user1,
+            self.u1,
             self.shared_datasets_project,
             "bumblebees.gpkg",
             io.FileIO(testdata_path("bumblebees.gpkg"), "rb"),
@@ -180,11 +179,11 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
 
         project = Project.objects.create(
-            name="projectX", is_public=False, owner=self.user1
+            name="projectX", is_public=False, owner=self.u1
         )
 
         resp = self._upload_file(
-            self.user1,
+            self.u1,
             project,
             "simple_bumblebees_correct_localized.qgs",
             io.FileIO(testdata_path("simple_bumblebees_correct_localized.qgs"), "rb"),

@@ -7,10 +7,12 @@ import geopandas as gpd
 from rest_framework import status
 from rest_framework.test import APITransactionTestCase
 
-from qfieldcloud.core.models import Delta, Organization, Person
-from qfieldcloud.core.tests.mixins import QfcFilesTestCaseMixin
+from qfieldcloud.core.models import Delta
+from qfieldcloud.core.tests.mixins import (
+    QfcContentFixtureMixin,
+    QfcFilesTestCaseMixin,
+)
 from qfieldcloud.core.tests.utils import (
-    setup_subscription_plans,
     testdata_path,
     wait_for_project_ok_status,
 )
@@ -29,27 +31,23 @@ UUID_2 = "00000000-0000-0000-0000-000000000002"
 UUID_3 = "00000000-0000-0000-0000-000000000003"
 
 
-class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
+class QfcTestCase(
+    QfcContentFixtureMixin, QfcFilesTestCaseMixin, APITransactionTestCase
+):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        self.user = Person.objects.create_user(
-            username="user1", password="the_password_of_user1"
-        )
-        self.org = Organization.objects.create(
-            username="org1", organization_owner=self.user
-        )
-
-        self.project = Project.objects.create(name="project1", owner=self.org)
+        self.p1.owner = self.o1
+        self.p1.save(update_fields=["owner"])
 
         # upload the test data files for the project
         for filename in ["unique_constraints.gpkg", "project_unique_constraints.qgs"]:
             with open(testdata_path(f"delta/{filename}"), "rb") as f:
-                response = self._upload_file(self.user, self.project, filename, f)
+                response = self._upload_file(self.u1, self.p1, filename, f)
 
             self.assertTrue(status.is_success(response.status_code))
 
-        wait_for_project_ok_status(self.project)
+        wait_for_project_ok_status(self.p1)
 
     def push_and_check_deltas(
         self, delta_filename: str, expected_statuses: dict
@@ -61,13 +59,13 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         with open(testdata_path(f"delta/deltas/{delta_filename}")) as f:
             deltafile = json.load(f)
 
-        deltafile["project"] = str(self.project.id)
+        deltafile["project"] = str(self.p1.id)
 
-        token = self._get_token_for_user(self.user)
+        token = self._get_token_for_user(self.u1)
         self.client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
 
         response = self.client.post(
-            f"/api/v1/deltas/{self.project.id}/",
+            f"/api/v1/deltas/{self.p1.id}/",
             {"file": io.StringIO(json.dumps(deltafile))},
             format="multipart",
         )
@@ -76,7 +74,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
 
         self.assertTrue(status.is_success(response.status_code), response.content)
 
-        wait_for_project_ok_status(self.project)
+        wait_for_project_ok_status(self.p1)
 
         statuses = {}
 
@@ -90,9 +88,9 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
 
     def test_unique_uuid_constraint_with_create_conflict_behavior(self):
         # unique constraint conflicts are raised even with `overwrite_conflicts`
-        self.assertTrue(self.project.overwrite_conflicts)
+        self.assertTrue(self.p1.overwrite_conflicts)
         self.assertEqual(
-            self.project.unique_constraint_delta_behavior,
+            self.p1.unique_constraint_delta_behavior,
             Project.UniqueConstraintDeltaBehavior.CREATE_CONFLICT,
         )
 
@@ -106,9 +104,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
             },
         )
 
-        response = self._download_file(
-            self.user, self.project, "unique_constraints.gpkg"
-        )
+        response = self._download_file(self.u1, self.p1, "unique_constraints.gpkg")
 
         with tempfile.NamedTemporaryFile(suffix=".gpkg") as temp_gpkg:
             temp_gpkg.write(b"".join(response.streaming_content))
@@ -133,9 +129,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
             },
         )
 
-        response = self._download_file(
-            self.user, self.project, "unique_constraints.gpkg"
-        )
+        response = self._download_file(self.u1, self.p1, "unique_constraints.gpkg")
 
         with tempfile.NamedTemporaryFile(suffix=".gpkg") as temp_gpkg:
             temp_gpkg.write(b"".join(response.streaming_content))
@@ -150,10 +144,10 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         )
 
     def test_unique_constraint_with_qgis_default_behavior(self):
-        self.project.unique_constraint_delta_behavior = (
+        self.p1.unique_constraint_delta_behavior = (
             Project.UniqueConstraintDeltaBehavior.QGIS_DEFAULT
         )
-        self.project.save()
+        self.p1.save()
 
         # QGIS only replaces duplicated values on create,
         # on patch: the geopackage unique constraint makes the commit fail, so the deltas C & D not applied
@@ -167,9 +161,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
             },
         )
 
-        response = self._download_file(
-            self.user, self.project, "unique_constraints.gpkg"
-        )
+        response = self._download_file(self.u1, self.p1, "unique_constraints.gpkg")
 
         with tempfile.NamedTemporaryFile(suffix=".gpkg") as temp_gpkg:
             temp_gpkg.write(b"".join(response.streaming_content))

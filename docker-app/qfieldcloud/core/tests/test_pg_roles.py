@@ -4,41 +4,41 @@ from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.models import (
-    Organization,
     OrganizationMember,
     Person,
     ProjectCollaborator,
     Secret,
 )
-from qfieldcloud.core.tests.mixins import QfcFilesTestCaseMixin
+from qfieldcloud.core.tests.mixins import (
+    QfcContentFixtureMixin,
+    QfcFilesTestCaseMixin,
+)
 from qfieldcloud.core.tests.utils import (
     get_test_postgis_connection,
     set_subscription,
-    setup_subscription_plans,
     testdata_path,
     wait_for_project_ok_status,
 )
 from qfieldcloud.core.utils2.jobs import repackage
 from qfieldcloud.project.enums import ProjectCollaboratorRole
-from qfieldcloud.project.models import Project
 
 
-class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
+class QfcTestCase(
+    QfcContentFixtureMixin, QfcFilesTestCaseMixin, APITransactionTestCase
+):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        self.u1 = Person.objects.create(username="u1", password="u1")
         self.t1 = AuthToken.objects.get_or_create(user=self.u1)[0]
 
         self.u2 = Person.objects.create(username="u2", password="u2")
         self.t2 = AuthToken.objects.get_or_create(user=self.u2)[0]
 
-        self.o1 = Organization.objects.create(username="o1", organization_owner=self.u1)
-
         # Activate Subscriptions
         set_subscription(self.o1, is_external_db_supported=True)
 
-        self.p1 = Project.objects.create(name="p1", owner=self.o1)
+        self.p1.owner = self.o1
+        self.p1.save(update_fields=["owner"])
 
         members = [
             OrganizationMember(organization=self.o1, member=self.u2),

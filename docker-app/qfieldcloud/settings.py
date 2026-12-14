@@ -9,6 +9,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/2.2/ref/settings/
 """
 
+import logging
 import os
 from datetime import datetime, timedelta
 
@@ -16,6 +17,7 @@ import sentry_sdk
 from django.templatetags.static import static
 from django.urls import reverse_lazy
 from sentry_sdk.integrations.django import DjangoIntegration
+from sentry_sdk.integrations.logging import LoggingIntegration
 from unfold.contrib.constance.settings import UNFOLD_CONSTANCE_ADDITIONAL_FIELDS
 
 from qfieldcloud.settings_utils import (
@@ -174,6 +176,7 @@ MIDDLEWARE = [
     "allauth.account.middleware.AccountMiddleware",
     "qfieldcloud.core.middleware.qgis_auth.QGISAuthenticationMiddleware",
     "qfieldcloud.core.middleware.client_type.ClientTypeMiddleware",
+    "qfieldcloud.core.middleware.current_request.CurrentRequestMiddleware",
 ]
 
 CRON_CLASSES = [
@@ -196,6 +199,7 @@ TEMPLATES = [
         "OPTIONS": {
             "builtins": [
                 "qfieldcloud.core.templatetags.filters",
+                "qfieldcloud.core.templatetags.datetime_tooltip",
             ],
             "context_processors": [
                 "django.template.context_processors.debug",
@@ -385,8 +389,13 @@ REST_FRAMEWORK = {
         "rest_framework.authentication.SessionAuthentication",
     ],
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-    "EXCEPTION_HANDLER": "qfieldcloud.core.rest_utils.exception_handler",
+    "EXCEPTION_HANDLER": "qfieldcloud.core.drf_utils.utils.exception_handler",
     "DEFAULT_RENDERER_CLASSES": DEFAULT_RENDERER_CLASSES,
+    "DEFAULT_PARSER_CLASSES": [
+        "qfieldcloud.core.drf_utils.parsers.ObjectJSONParser",
+        "rest_framework.parsers.FormParser",
+        "rest_framework.parsers.MultiPartParser",
+    ],
 }
 
 SITE_ID = 1
@@ -412,6 +421,7 @@ if SENTRY_DSN:
             AuthenticationViaTokenFailedError,
             InvalidRangeError,
             MultipleProjectsError,
+            NoQGISProjectError,
             ProjectAlreadyExistsError,
             TooManyLoginAttemptsError,
             ValidationError,
@@ -440,6 +450,8 @@ if SENTRY_DSN:
             MultipleProjectsError,
             # The client sent too many login attempts, the user should wait before trying again
             TooManyLoginAttemptsError,
+            # The client attempted a job on a project without a project file
+            NoQGISProjectError,
         )
 
         if "exc_info" in hint:
@@ -453,15 +465,27 @@ if SENTRY_DSN:
 
     sentry_sdk.init(
         dsn=SENTRY_DSN,
-        integrations=[DjangoIntegration()],
+        integrations=[
+            DjangoIntegration(),
+            # see https://docs.sentry.io/platforms/python/integrations/logging/#behavior
+            LoggingIntegration(
+                # no log records are sent as Sentry events
+                level=None,
+                # only ERROR+ log records create Sentry events
+                event_level=logging.ERROR,
+                # INFO+ log records are recorded as breadcrumbs
+                breadcrumb_level=logging.INFO,
+            ),
+        ],
         server_name=QFIELDCLOUD_HOST,
         #
         # Sentry sample rate between 0 and 1. Read more on https://docs.sentry.io/platforms/python/configuration/sampling/ .
         sample_rate=SENTRY_SAMPLE_RATE,
         #
-        # If you wish to associate users to errors (assuming you are using
-        # django.contrib.auth) you may enable sending PII data.
-        send_default_pii=True,
+        # See https://docs.sentry.io/platforms/python/configuration/options/#data_collection
+        data_collection={
+            "stack_frame_variables": {"mode": "denylist"},
+        },
         #
         # Filter some of the exception which we do not want to see on Sentry. Read more on https://docs.sentry.io/platforms/python/configuration/filtering/ .
         before_send=before_send,
@@ -693,6 +717,7 @@ QFIELDCLOUD_TEST_SKIP_VIEW_ADMIN_URLS = (
     "/admin/password_change/",
     "/admin/password_change/done/",
     "/admin/autocomplete/",
+    "/admin/dashboards/refresh/",
     "/admin/core/delta/add/",
     "/admin/core/job/add/",
     "/admin/axes/accessattempt/add/",
@@ -814,6 +839,11 @@ CONSTANCE_CONFIG = {
         "User inactivity threshold in days. Set to 0 to disable the inactivity threshold.",
         int,
     ),
+    "ADMIN_DASHBOARDS_CACHE_TTL_MINUTES": (
+        60,
+        "How long, in minutes, the admin dashboard stats are cached before being recomputed. Set to 0 to disable the cache.",
+        int,
+    ),
 }
 CONSTANCE_ADDITIONAL_FIELDS = {
     # Unfold widgets for the builtin types (`str`, `int`, `bool`, `datetime` etc.)
@@ -855,6 +885,7 @@ CONSTANCE_CONFIG_FIELDSETS = {
         "STATUS_PAGE_URL",
         "WEB_USER_INACTIVITY_THRESHOLD_DAYS",
     ),
+    "Admin dashboards": ("ADMIN_DASHBOARDS_CACHE_TTL_MINUTES",),
 }
 
 # Minimum number of bytes to ask a range when requesting a file part, otherwise a HTTP 416 is returned. Set to 0 to allow any number of bytes in the range.
@@ -1017,11 +1048,15 @@ UNFOLD = {
     ],
     "ENVIRONMENT": [ENVIRONMENT.capitalize(), "info"],
     "ENVIRONMENT_TITLE_PREFIX": "qfieldcloud.core.admin.get_admin_environment_title_prefix",
+    "SHOW_HISTORY": False,
+    "SHOW_VIEW_ON_SITE": False,
     "STYLES": [
         lambda request: static("css/qfc_admin.css"),
+        lambda request: static("css/datetime_tooltip.css"),
     ],
     "SCRIPTS": [
         lambda request: static("js/qfc_admin.js"),
+        lambda request: static("js/datetime_tooltip.js"),
     ],
     "SITE_DROPDOWN": [
         # Unfold drops the logo's home link once a dropdown is set

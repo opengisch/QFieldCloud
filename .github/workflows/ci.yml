@@ -5,8 +5,10 @@ permissions:
   contents: read
 
 env:
-  # Tie every commit-tagged image to the exact commit under test.
-  DOCKER_IMAGE_TAG: commit-${{ github.sha }}
+  # PRs use their branch head for checkout and image tags, including fork PRs.
+  SOURCE_SHA: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.sha) || github.sha }}
+  # Keep the selected SHA expression aligned with SOURCE_SHA.
+  DOCKER_IMAGE_TAG: commit-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.sha) || github.sha }}
   # Fork and Dependabot PR tokens cannot push commit images to GHCR.
   # For those PRs, each test job builds its images on the GitHub Actions runner.
   USE_PREBUILT_IMAGES: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
@@ -35,6 +37,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v7
         with:
+          ref: ${{ env.SOURCE_SHA }}
           submodules: recursive
 
       - name: Setup Python
@@ -71,6 +74,7 @@ jobs:
             dockerfile: docker-app/Dockerfile
             docker_context: docker-app
             docker_target: webserver_runtime
+            platforms: linux/amd64,linux/arm64
             # Whether to publish an exact commit tag for CI consumers.
             required_for_tests: false
             # Whether to publish edge or version tags for deployments.
@@ -81,6 +85,7 @@ jobs:
             dockerfile: docker-app/Dockerfile
             docker_context: docker-app
             docker_target: webserver_test
+            platforms: linux/amd64
             required_for_tests: true
             publish_runtime: false
 
@@ -89,6 +94,7 @@ jobs:
             dockerfile: docker-app/Dockerfile
             docker_context: docker-app
             docker_target: worker_wrapper_runtime
+            platforms: linux/amd64,linux/arm64
             required_for_tests: true
             publish_runtime: true
 
@@ -99,6 +105,8 @@ jobs:
             compose_service: qgis3
             dockerfile: docker-qgis/Dockerfile
             docker_context: docker-qgis
+            # TODO update when qgis apt repositories include arm64
+            platforms: linux/amd64
             required_for_tests: false
             publish_runtime: true
 
@@ -107,6 +115,8 @@ jobs:
             compose_service: qgis3
             dockerfile: docker-qgis/Dockerfile
             docker_context: docker-qgis
+            # TODO update when qgis apt repositories include arm64
+            platforms: linux/amd64
             required_for_tests: true
             publish_runtime: true
 
@@ -115,6 +125,8 @@ jobs:
             compose_service: qgis4
             dockerfile: docker-qgis/Dockerfile
             docker_context: docker-qgis
+            # TODO update when qgis apt repositories include arm64
+            platforms: linux/amd64
             required_for_tests: true
             publish_runtime: true
 
@@ -122,6 +134,7 @@ jobs:
             service_name: nginx
             dockerfile: docker-nginx/Dockerfile
             docker_context: docker-nginx
+            platforms: linux/amd64,linux/arm64
             required_for_tests: true
             publish_runtime: true
 
@@ -129,12 +142,15 @@ jobs:
             service_name: createbuckets
             dockerfile: docker-createbuckets/Dockerfile
             docker_context: docker-createbuckets
+            platforms: linux/amd64,linux/arm64
             required_for_tests: true
             publish_runtime: true
 
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
 
       - name: Docker Metadata (GHCR)
         id: ghcr_metadata
@@ -145,7 +161,7 @@ jobs:
           images: ghcr.io/opengisch/qfieldcloud-${{ matrix.services.service_name }}
 
           # Test images receive an exact commit tag. Master builds also tag the
-          # runtime app for downstream consumers. Published releases use a
+          # runtime app with its commit SHA. Published releases use a
           # separate exact tag to identify their clean, cache-free builds.
           tags: |
             type=raw,value=${{ env.DOCKER_IMAGE_TAG }},enable=${{ env.BUILD_FOR_TESTS == 'true' }}
@@ -184,6 +200,10 @@ jobs:
           username: ${{ secrets.DOCKER_HUB_USERNAME }}
           password: ${{ secrets.DOCKER_HUB_ACCESS_TOKEN }}
 
+      - name: Set up QEMU
+        if: env.PUBLISH_RUNTIME == 'true'
+        uses: docker/setup-qemu-action@v4
+
       - name: Set up Docker Buildx
         if: env.BUILD_FOR_TESTS == 'true' || env.PUBLISH_RUNTIME == 'true'
         uses: docker/setup-buildx-action@v4
@@ -219,6 +239,7 @@ jobs:
           file: ${{ matrix.services.dockerfile }}
           context: ${{ matrix.services.docker_context }}
           push: true
+          platforms: ${{ env.PUBLISH_RUNTIME == 'true' && matrix.services.platforms || 'linux/amd64' }}
           target: ${{ matrix.services.docker_target }}
           build-args: ${{ steps.compose_build.outputs.build_args }}
           tags: |
@@ -257,6 +278,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v7
         with:
+          ref: ${{ env.SOURCE_SHA }}
           submodules: recursive
 
       - name: Check env vars configuration
@@ -320,11 +342,12 @@ jobs:
 
       - name: Build and run docker containers
         run: |
+          # NOTE Do not start `ofelia`, so no scheduled crons causing deadlocks should run while testing.
           if [[ "$USE_PREBUILT_IMAGES" == "true" ]]; then
             # Fail if an expected image is missing instead of silently rebuilding it.
-            docker compose up -d --no-build
+            docker compose up -d --no-build --scale ofelia=0
           else
-            docker compose up -d --build
+            docker compose up -d --build --scale ofelia=0
           fi
 
       - name: Initial manage.py commands
@@ -350,8 +373,8 @@ jobs:
             -e AWS_ACCESS_KEY_ID=rustfsadmin \
             -e AWS_SECRET_ACCESS_KEY=rustfsadmin \
             -e AWS_ENDPOINT_URL=http://172.17.0.1:8009 \
-            -v ${{ github.workspace }}/scripts:/usr/src/scripts \
-            app python /usr/src/scripts/object_storage_cleaner/test.py
+            -v ${{ github.workspace }}/docker-purgeobjects:/usr/src/docker-purgeobjects \
+            app python /usr/src/docker-purgeobjects/test.py
 
       - name: "failure logs"
         if: failure()
@@ -394,6 +417,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v7
         with:
+          ref: ${{ env.SOURCE_SHA }}
           submodules: recursive
 
       - name: Export the env variables file
@@ -442,6 +466,7 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v7
         with:
+          ref: ${{ env.SOURCE_SHA }}
           submodules: recursive
 
       - name: Export the env variables file

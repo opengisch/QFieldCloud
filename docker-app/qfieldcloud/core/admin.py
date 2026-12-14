@@ -32,6 +32,7 @@ from django.contrib.sites.admin import SiteAdmin as SiteAdminBase
 from django.contrib.sites.models import Site
 from django.core.exceptions import (
     ImproperlyConfigured,
+    PermissionDenied,
     ValidationError,
 )
 from django.core.paginator import Paginator
@@ -52,6 +53,7 @@ from django.utils.http import urlencode
 from django.utils.safestring import SafeText
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
 from django_cron.admin import CronJobLogAdmin as CronJobLogAdminBase
 from django_cron.models import CronJobLock, CronJobLog
 from invitations.admin import InvitationAdmin as InvitationAdminBase
@@ -64,11 +66,32 @@ from unfold.forms import BaseDialogForm
 from unfold.sites import UnfoldAdminSite
 from unfold.views import ChangeList
 from unfold.widgets import (
+    UnfoldAdminEmailInputWidget,
     UnfoldAdminIntegerFieldWidget,
     UnfoldAdminSelect2Widget,
+    UnfoldAdminSelectMultipleWidget,
     UnfoldAdminSelectWidget,
+    UnfoldAdminTextareaWidget,
+    UnfoldAdminTextInputWidget,
+    UnfoldAdminURLInputWidget,
+    UnfoldBooleanSwitchWidget,
 )
 
+from qfieldcloud.core.admin_dashboards.base import (
+    DashboardEntry,
+    card_registry,
+    get_dashboard_context,
+)
+from qfieldcloud.core.admin_dashboards.cards import (
+    ActiveUsersCard,
+    NewJobsCard,
+    NewProjectsCard,
+    StorageCard,
+)
+from qfieldcloud.core.admin_dashboards.enums import (
+    DEFAULT_DASHBOARD_PERIOD,
+    DashboardPeriod,
+)
 from qfieldcloud.core.models import (
     ApplyJob,
     ApplyJobDelta,
@@ -103,10 +126,59 @@ def get_admin_environment_title_prefix(request: HttpRequest) -> str:
     return f"{settings.ENVIRONMENT.capitalize()} |"
 
 
+UNFOLD_WIDGET_BY_DJANGO_WIDGET: dict[type[widgets.Widget], type[widgets.Widget]] = {
+    widgets.TextInput: UnfoldAdminTextInputWidget,
+    widgets.NumberInput: UnfoldAdminIntegerFieldWidget,
+    widgets.EmailInput: UnfoldAdminEmailInputWidget,
+    widgets.URLInput: UnfoldAdminURLInputWidget,
+    widgets.Textarea: UnfoldAdminTextareaWidget,
+    widgets.CheckboxInput: UnfoldBooleanSwitchWidget,
+    widgets.Select: UnfoldAdminSelectWidget,
+    widgets.SelectMultiple: UnfoldAdminSelectMultipleWidget,
+}
+
+
+class QfcBaseModelForm(ModelForm):
+    """Base model form of the admin, styles the fields declared by hand on the form.
+
+    Unfold styles only the fields the admin builds from the model, the fields declared on the form keep Django's plain widgets.
+    This form swaps every plain Django widget for the matching Unfold widget.
+    """
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+
+        for field in self.fields.values():
+            django_widget = field.widget
+            unfold_widget_class = UNFOLD_WIDGET_BY_DJANGO_WIDGET.get(
+                type(django_widget)
+            )
+
+            if unfold_widget_class is None:
+                continue
+
+            unfold_widget = unfold_widget_class(attrs=dict(django_widget.attrs))
+
+            for name, value in vars(django_widget).items():
+                if name == "attrs":
+                    continue
+
+                setattr(unfold_widget, name, value)
+
+            field.widget = unfold_widget
+
+
 class QfcAdminSite(UnfoldAdminSite):
     site_header = _("QFieldCloud Admin")
     site_title = _("QFieldCloud Admin")
     index_title = _("QFieldCloud Admin")
+
+    dashboard = (
+        DashboardEntry(ActiveUsersCard, cols=2),
+        DashboardEntry(NewProjectsCard, cols=5, rows=2),
+        DashboardEntry(NewJobsCard, cols=5, rows=2),
+        DashboardEntry(StorageCard, cols=2),
+    )
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -116,6 +188,20 @@ class QfcAdminSite(UnfoldAdminSite):
 
         for _model, model_admin in self._registry.items():
             model_admin.admin_site = self
+
+    def index(
+        self, request: HttpRequest, extra_context: dict[str, Any] | None = None
+    ) -> TemplateResponse:
+        """Shows the admin index, with the `dashboard` cards of the site and a period picker."""
+        if extra_context is None:
+            extra_context = {}
+
+        refresh = request.user.is_superuser  # type: ignore[union-attr]
+        extra_context.update(
+            get_dashboard_context(request, self.dashboard, refresh=refresh)
+        )
+
+        return super().index(request, extra_context)
 
     def login(
         self, request: HttpRequest, extra_context: dict[str, Any] | None = None
@@ -183,8 +269,31 @@ class QfcAdminSite(UnfoldAdminSite):
                 self.admin_view(self.global_search_view),
                 name="global_search",
             ),
+            path(
+                "dashboards/refresh/",
+                self.admin_view(self.refresh_dashboards_view),
+                name="refresh_dashboards",
+            ),
         ]
         return custom_urls + urls
+
+    @method_decorator(require_POST)
+    def refresh_dashboards_view(self, request: HttpRequest) -> HttpResponse:
+        """Clears the cached dashboard stats, so the admin index recomputes them, and returns to the period the user was looking at."""
+        if not request.user.is_superuser:  # type: ignore[union-attr]
+            raise PermissionDenied
+
+        card_registry.clear_cache()
+        messages.success(request, _("Dashboards have been refreshed."))
+
+        index_url = reverse("admin:index", current_app=self.name)
+
+        try:
+            period = DashboardPeriod(request.POST.get("period"))
+        except ValueError:
+            period = DEFAULT_DASHBOARD_PERIOD
+
+        return HttpResponseRedirect(f"{index_url}?period={period}")
 
     def global_search_view(self, request: HttpRequest) -> HttpResponse:
         """Custom multi-model search view with exact username/email matching.
@@ -364,6 +473,40 @@ class ModelAdminNoPkOrderChangeListMixin:
         return NoPkOrderChangeList
 
 
+class DashboardChangeList(NoPkOrderChangeList):
+    def get_filters_params(
+        self, params: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Return the filters params, but remove the dashboard-specific params."""
+        lookup_params = super().get_filters_params(params)
+        lookup_params.pop("period", None)
+
+        return lookup_params
+
+
+class ModelAdminDashboardMixin:
+    """Shows the `dashboard` cards and a period picker above the changelist."""
+
+    dashboard: tuple[DashboardEntry, ...] = ()
+
+    list_before_template = "admin/dashboards/changelist.html"
+
+    def get_changelist(self, request, **kwargs):
+        if self.dashboard:
+            return DashboardChangeList
+
+        return super().get_changelist(request, **kwargs)  # type: ignore[misc]
+
+    def changelist_view(self, request, extra_context=None):
+        if self.dashboard:
+            if extra_context is None:
+                extra_context = {}
+
+            extra_context.update(get_dashboard_context(request, self.dashboard))
+
+        return super().changelist_view(request, extra_context)  # type: ignore[misc]
+
+
 class ModelAdminEstimateCountMixin:
     # Avoid repetitive counting large list views.
     # Instead use pg metadata estimate.
@@ -487,6 +630,7 @@ class ModelAdminSearchableForeignKeySelectMixin:
 
 class QFieldCloudModelAdmin(  # type: ignore
     ModelAdminSearchableForeignKeySelectMixin,
+    ModelAdminDashboardMixin,
     ModelAdminNoPkOrderChangeListMixin,
     ModelAdminEstimateCountMixin,
     ModelAdminSearchParserMixin,
@@ -1113,7 +1257,7 @@ class PersonAdmin(QFieldCloudModelAdmin):
         )
 
 
-class ProjectSecretForm(ModelForm):
+class ProjectSecretForm(QfcBaseModelForm):
     class Meta:
         model = Secret
         fields = (
@@ -1445,7 +1589,9 @@ class JobAdmin(QFieldCloudModelAdmin):
         self, request: HttpRequest, object_id: str
     ) -> HttpResponse:
         apply_job = ApplyJob.objects.get(id=object_id)
-        deltas_qs = apply_job.deltas_to_apply.all().values_list("content", flat=True)
+        deltas_qs = apply_job.deltas_to_apply.order_by("created_at").values_list(
+            "content", flat=True
+        )
         project_id = apply_job.project_id
         deltafile = delta_utils.generate_deltafile(deltas_qs, project_id)
 

@@ -5,7 +5,8 @@ from drf_spectacular.utils import (
     extend_schema,
     extend_schema_view,
 )
-from qfieldcloud.core import pagination, permissions_utils, serializers
+from qfieldcloud.core import permissions_utils, serializers
+from qfieldcloud.core.drf_utils import pagination
 from qfieldcloud.core.models import Job
 from qfieldcloud.project.models import get_slim_project_or_raise
 from rest_framework import permissions, viewsets

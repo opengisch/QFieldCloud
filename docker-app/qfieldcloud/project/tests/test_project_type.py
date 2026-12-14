@@ -7,51 +7,48 @@ from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core import exceptions
-from qfieldcloud.core.models import Person
-from qfieldcloud.core.tests.utils import setup_subscription_plans, testdata_path
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
+from qfieldcloud.core.tests.utils import testdata_path
 from qfieldcloud.core.utils2 import jobs
 from qfieldcloud.project.models import SHARED_DATASETS_PROJECT_NAME, Project
 
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(APITransactionTestCase):
+class QfcTestCase(QfcContentFixtureMixin, APITransactionTestCase):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        # Create a user
-        self.user1 = Person.objects.create_user(username="user1", password="abc123")
-        self.token1 = AuthToken.objects.get_or_create(user=self.user1)[0]
+        self.token1 = AuthToken.objects.get_or_create(user=self.u1)[0]
 
     def test_project_type_defaults_to_regular(self):
         """Test that a normally named project gets a project type of `REGULAR`."""
-        project = Project.objects.create(name="project", owner=self.user1)
+        project = Project.objects.create(name="project", owner=self.u1)
 
         self.assertEqual(project.project_type, Project.ProjectType.REGULAR)
 
     def test_project_type_set_to_shared_datasets_on_create(self):
         """Test that creating a project named as the constant `SHARED_DATASETS_PROJECT_NAME` sets project type of `SHARED_DATASETS`."""
         project = Project.objects.create(
-            name=SHARED_DATASETS_PROJECT_NAME, owner=self.user1
+            name=SHARED_DATASETS_PROJECT_NAME, owner=self.u1
         )
 
         self.assertEqual(project.project_type, Project.ProjectType.SHARED_DATASETS)
 
     def test_project_type_updates_when_renamed_to_shared_datasets(self):
         """Test that renaming an existing empty project (no QGIS project file) as the constant `SHARED_DATASETS_PROJECT_NAME` flips `project_type`."""
-        project = Project.objects.create(name="project", owner=self.user1)
-        self.assertEqual(project.project_type, Project.ProjectType.REGULAR)
+        self.assertEqual(self.p1.project_type, Project.ProjectType.REGULAR)
 
-        project.name = SHARED_DATASETS_PROJECT_NAME
-        project.save()
-        project.refresh_from_db()
+        self.p1.name = SHARED_DATASETS_PROJECT_NAME
+        self.p1.save()
+        self.p1.refresh_from_db()
 
-        self.assertEqual(project.project_type, Project.ProjectType.SHARED_DATASETS)
+        self.assertEqual(self.p1.project_type, Project.ProjectType.SHARED_DATASETS)
 
     def test_project_type_cannot_be_renamed_away_from_shared_datasets(self):
         """Test that renaming the `shared_datasets` project away raises, since its `project_type` cannot be changed."""
         project = Project.objects.create(
-            name=SHARED_DATASETS_PROJECT_NAME, owner=self.user1
+            name=SHARED_DATASETS_PROJECT_NAME, owner=self.u1
         )
 
         project.name = "no_longer_shared"
@@ -67,7 +64,7 @@ class QfcTestCase(APITransactionTestCase):
         """Test that a normally named project can be created as of type `TEMPLATE`."""
         project = Project.objects.create(
             name="project",
-            owner=self.user1,
+            owner=self.u1,
             project_type=Project.ProjectType.TEMPLATE,
         )
 
@@ -78,7 +75,7 @@ class QfcTestCase(APITransactionTestCase):
         with self.assertRaises(ValidationError):
             Project.objects.create(
                 name="project",
-                owner=self.user1,
+                owner=self.u1,
                 project_type=Project.ProjectType.SHARED_DATASETS,
             )
 
@@ -91,7 +88,7 @@ class QfcTestCase(APITransactionTestCase):
             "/api/v1/projects/",
             {
                 "name": "api_created_template",
-                "owner": "user1",
+                "owner": "u1",
                 "project_type": Project.ProjectType.TEMPLATE.value,
             },
         )
@@ -108,7 +105,7 @@ class QfcTestCase(APITransactionTestCase):
             "/api/v1/projects/",
             {
                 "name": "api_created_project",
-                "owner": "user1",
+                "owner": "u1",
                 "project_type": Project.ProjectType.SHARED_DATASETS.value,
             },
         )
@@ -127,7 +124,7 @@ class QfcTestCase(APITransactionTestCase):
                 "/api/v1/projects/",
                 {
                     "name": "api_project_nonexistent_type",
-                    "owner": "user1",
+                    "owner": "u1",
                     "project_type": "nonexistent",
                 },
             )
@@ -142,7 +139,7 @@ class QfcTestCase(APITransactionTestCase):
                 "/api/v1/projects/",
                 {
                     "name": "api_project_wrong_casing",
-                    "owner": "user1",
+                    "owner": "u1",
                     "project_type": Project.ProjectType.TEMPLATE.label,
                 },
             )
@@ -159,86 +156,80 @@ class QfcTestCase(APITransactionTestCase):
         with self.subTest(
             "Project of type `REGULAR` can be changed to type `TEMPLATE`"
         ):
-            project = Project.objects.create(name="project_regular", owner=self.user1)
+            self.p1.project_type = Project.ProjectType.REGULAR
+            self.p1.save(update_fields=["project_type"])
 
             response = self.client.patch(
-                f"/api/v1/projects/{project.id}/",
+                f"/api/v1/projects/{self.p1.id}/",
                 {"project_type": Project.ProjectType.TEMPLATE.value},
             )
             self.assertTrue(status.is_success(response.status_code))
 
-            project.refresh_from_db()
-            self.assertEqual(project.project_type, Project.ProjectType.TEMPLATE)
+            self.p1.refresh_from_db()
+            self.assertEqual(self.p1.project_type, Project.ProjectType.TEMPLATE)
 
         with self.subTest(
             "Project of type `REGULAR` cannot be changed to type `SHARED_DATASETS`"
         ):
-            project = Project.objects.create(
-                name="project_shared_datasets_attempt", owner=self.user1
-            )
+            self.p1.project_type = Project.ProjectType.REGULAR
+            self.p1.save(update_fields=["project_type"])
 
             response = self.client.patch(
-                f"/api/v1/projects/{project.id}/",
+                f"/api/v1/projects/{self.p1.id}/",
                 {"project_type": Project.ProjectType.SHARED_DATASETS.value},
             )
             self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
             self.assertEqual(response.data["code"], "api_error")
 
-            project.refresh_from_db()
-            self.assertEqual(project.project_type, Project.ProjectType.REGULAR)
+            self.p1.refresh_from_db()
+            self.assertEqual(self.p1.project_type, Project.ProjectType.REGULAR)
 
         with self.subTest(
             "Project of type `SHARED_DATASETS` cannot be changed to another type"
         ):
-            project = Project.objects.create(
-                name=SHARED_DATASETS_PROJECT_NAME, owner=self.user1
-            )
+            self.p1.project_type = Project.ProjectType.SHARED_DATASETS
+            self.p1.name = SHARED_DATASETS_PROJECT_NAME
+            self.p1.save(update_fields=["project_type", "name"])
 
             response = self.client.patch(
-                f"/api/v1/projects/{project.id}/",
+                f"/api/v1/projects/{self.p1.id}/",
                 {"project_type": Project.ProjectType.TEMPLATE.value},
             )
             self.assertTrue(status.is_success(response.status_code))
 
-            project.refresh_from_db()
-            self.assertEqual(project.project_type, Project.ProjectType.SHARED_DATASETS)
+            self.p1.refresh_from_db()
+            self.assertEqual(self.p1.project_type, Project.ProjectType.SHARED_DATASETS)
 
     def test_repackage_not_allowed_on_template_project(self):
         """Test that repackaging a template project raises `OperationNotAllowedForTemplateProjectError`."""
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-        project = Project.objects.create(
-            name="template_project",
-            owner=self.user1,
-            project_type=Project.ProjectType.TEMPLATE,
-        )
+        self.p1.project_type = Project.ProjectType.TEMPLATE
+        self.p1.save(update_fields=["project_type"])
 
         # Upload a QGIS project file, so the "no QGIS file" check does not
         # shadow the template check.
         response = self.client.post(
-            f"/api/v1/files/{project.id}/simple_bumblebees.qgs/",
+            f"/api/v1/files/{self.p1.id}/simple_bumblebees.qgs/",
             {"file": io.FileIO(testdata_path("simple_bumblebees.qgs"), "rb")},
             format="multipart",
         )
         self.assertTrue(status.is_success(response.status_code))
 
-        project.refresh_from_db()
-        self.assertTrue(project.has_the_qgis_file)
+        self.p1.refresh_from_db()
+        self.assertTrue(self.p1.has_the_qgis_file)
 
         with self.assertRaises(exceptions.OperationNotAllowedForTemplateProjectError):
-            jobs.repackage(project, self.user1)
+            jobs.repackage(self.p1, self.u1)
 
     def test_apply_deltas_not_allowed_on_template_project(self):
         """Test that applying deltas on a template project raises `OperationNotAllowedForTemplateProjectError`."""
-        project = Project.objects.create(
-            name="template_project",
-            owner=self.user1,
-            project_type=Project.ProjectType.TEMPLATE,
-        )
+        self.p1.project_type = Project.ProjectType.TEMPLATE
+        self.p1.save(update_fields=["project_type"])
 
         with self.assertRaises(exceptions.OperationNotAllowedForTemplateProjectError):
             jobs.apply_deltas(
-                project,
-                self.user1,
+                self.p1,
+                self.u1,
                 project_file="simple_bumblebees.qgs",
                 overwrite_conflicts=False,
             )

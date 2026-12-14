@@ -7,12 +7,9 @@ from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.exceptions import InvalidRangeError
-from qfieldcloud.core.models import (
-    Person,
-)
-from qfieldcloud.core.tests.mixins import QfcFilesTestCaseMixin
-from qfieldcloud.core.tests.utils import (
-    setup_subscription_plans,
+from qfieldcloud.core.tests.mixins import (
+    QfcContentFixtureMixin,
+    QfcFilesTestCaseMixin,
 )
 from qfieldcloud.filestorage.utils import get_range, parse_range_header
 from qfieldcloud.project.models import Project
@@ -21,18 +18,13 @@ logging.disable(logging.CRITICAL)
 
 
 @override_settings(QFIELDCLOUD_MINIMUM_RANGE_HEADER_LENGTH=0)
-class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
+class QfcTestCase(
+    QfcContentFixtureMixin, QfcFilesTestCaseMixin, APITransactionTestCase
+):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        # Create a user
-        self.u1 = Person.objects.create_user(username="u1", password="abc123")
         self.t1 = AuthToken.objects.get_or_create(user=self.u1)[0]
-        self.project_default_storage = Project.objects.create(
-            owner=self.u1,
-            name="project_default_storage",
-            file_storage="default",
-        )
         self.project_webdav_storage = Project.objects.create(
             owner=self.u1,
             name="project_webdav_storage",
@@ -132,7 +124,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
                 get_range(request, 10)
 
     def test_upload_file_then_download_range_succeeds(self):
-        for project in [self.project_default_storage, self.project_webdav_storage]:
+        for project in [self.p1, self.project_webdav_storage]:
             # first upload of the file
             response = self._upload_file(
                 self.u1, project, "file.name", StringIO("abcdefghijkl")
@@ -174,7 +166,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
 
     @override_settings(QFIELDCLOUD_MINIMUM_RANGE_HEADER_LENGTH=3)
     def test_minimum_range_header_length(self):
-        for project in [self.project_default_storage, self.project_webdav_storage]:
+        for project in [self.p1, self.project_webdav_storage]:
             # first upload of the file
             response = self._upload_file(
                 self.u1, project, "file.name", StringIO("abcdefghijkl")
@@ -203,7 +195,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
                 )
 
     def test_upload_file_then_download_wrong_range_fails(self):
-        for project in [self.project_default_storage, self.project_webdav_storage]:
+        for project in [self.p1, self.project_webdav_storage]:
             # first upload of the file
             self._upload_file(self.u1, project, "file.name", StringIO("abcdefghijkl"))
 

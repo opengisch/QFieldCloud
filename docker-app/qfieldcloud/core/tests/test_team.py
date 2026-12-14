@@ -5,22 +5,20 @@ from rest_framework.test import APITestCase
 
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.models import (
-    Organization,
     OrganizationMember,
     Person,
     Team,
     TeamMember,
 )
-from qfieldcloud.core.tests.utils import setup_subscription_plans
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(APITestCase):
+class QfcTestCase(QfcContentFixtureMixin, APITestCase):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        self.u1 = Person.objects.create_user(username="user1", password="abc123")
         self.token1 = AuthToken.objects.get_or_create(user=self.u1)[0]
 
         self.u2 = Person.objects.create_user(username="user2", password="abc123")
@@ -30,13 +28,6 @@ class QfcTestCase(APITestCase):
             username="user3", email="user3@email.com", password="abc123"
         )
         self.token3 = AuthToken.objects.get_or_create(user=self.u3)[0]
-
-        self.o1 = Organization.objects.create(
-            username="organization1",
-            password="abc123",
-            type=Organization.Type.ORGANIZATION,
-            organization_owner=self.u1,
-        )
 
         OrganizationMember.objects.create(
             organization=self.o1,

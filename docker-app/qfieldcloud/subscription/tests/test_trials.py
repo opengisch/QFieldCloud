@@ -5,13 +5,12 @@ from constance import config
 from django.utils import timezone
 from rest_framework.test import APITransactionTestCase
 
-from qfieldcloud.core.models import Organization, Person
 from qfieldcloud.core.permissions_utils import (
     can_abort_subscription_cancellation,
     can_cancel_subscription_at_period_end,
     can_cancel_subscription_immediately,
 )
-from qfieldcloud.core.tests.utils import setup_subscription_plans
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 from qfieldcloud.subscription.models import (
     CurrentSubscription,
     Plan,
@@ -23,7 +22,7 @@ logging.disable(logging.CRITICAL)
 Subscription = get_subscription_model()
 
 
-class TrialSubscriptionTestCase(APITransactionTestCase):
+class TrialSubscriptionTestCase(QfcContentFixtureMixin, APITransactionTestCase):
     def _create_plan(self, code, *, is_trial=False, storage_mb=1000, **kwargs):
         storage_bytes = storage_mb * 1000 * 1000
         return Plan.objects.create(
@@ -51,7 +50,7 @@ class TrialSubscriptionTestCase(APITransactionTestCase):
         )
 
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
         # Regular plan is larger than its trial plan
         self.trial_plan = self._create_plan(
@@ -61,9 +60,7 @@ class TrialSubscriptionTestCase(APITransactionTestCase):
             "pro", storage_mb=5000, trial_plan=self.trial_plan, is_cancellable=True
         )
 
-        self.subscription = Person.objects.create(
-            username="user1"
-        ).useraccount.current_subscription
+        self.subscription = self.u1.useraccount.current_subscription
         self.subscription.regular_plan = self.regular_plan
         self.subscription.trial_plan = self.trial_plan
         self.subscription.trial_expires_at = timezone.now() + timedelta(days=5)
@@ -168,17 +165,12 @@ class TrialSubscriptionTestCase(APITransactionTestCase):
         self.assertEqual(self.subscription.active_until, subscription.active_since)
 
     def test_start_trial_decrements_remaining_trial_organizations(self):
-        owner = Person.objects.create(username="owner")
-        organization = Organization.objects.create(
-            username="org", organization_owner=owner, created_by=owner
-        )
+        self.assertEqual(self.u1.remaining_trial_organizations, 1)
 
-        self.assertEqual(owner.remaining_trial_organizations, 1)
+        self._start_trial(self.o1.useraccount)
 
-        self._start_trial(organization.useraccount)
-
-        owner.refresh_from_db()
-        self.assertEqual(owner.remaining_trial_organizations, 0)
+        self.u1.refresh_from_db()
+        self.assertEqual(self.u1.remaining_trial_organizations, 0)
 
     def test_plan_with_a_trial_plan_does_not_start_a_trial_on_its_own(self):
         subscription = Subscription.create_subscription(

@@ -17,10 +17,9 @@ from rest_framework import generics, permissions, serializers, status, views
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from qfieldcloud.core import (
-    pagination,
-    permissions_utils,
-)
+from qfieldcloud.core import permissions_utils
+from qfieldcloud.core.drf_utils import pagination
+from qfieldcloud.core.drf_utils.negotiation import RawFileContentNegotiation
 from qfieldcloud.core.models import (
     UserAccount,
 )
@@ -128,6 +127,7 @@ class FileMetadataView(generics.RetrieveAPIView):
 
 class FileCrudView(views.APIView):
     permission_classes = [permissions.IsAuthenticated, FileCrudViewPermissions]
+    content_negotiation_class = RawFileContentNegotiation
 
     def get(self, request: Request, project_id: UUID, filename: str):
         return download_project_file_version(
@@ -191,6 +191,7 @@ class ProjectMetaFileReadView(views.APIView):
         permissions.IsAuthenticated,
         FileCrudViewPermissions,
     ]
+    content_negotiation_class = RawFileContentNegotiation
 
     def get(self, request: Request, project_id: UUID) -> HttpResponseBase:
         project = get_object_or_404(
@@ -207,6 +208,7 @@ class ProjectMetaFileReadView(views.APIView):
 
 class AvatarFileReadView(views.APIView):
     permission_classes = []
+    content_negotiation_class = RawFileContentNegotiation
 
     def get(
         self, request: Request, public_id: str, filename: str = ""

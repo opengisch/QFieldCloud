@@ -12,6 +12,7 @@ from drf_spectacular.utils import (
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core import exceptions
 from qfieldcloud.core import permissions_utils as perms
+from qfieldcloud.core.drf_utils.negotiation import RawFileContentNegotiation
 from qfieldcloud.core.models import PackageJob
 from qfieldcloud.core.serializers import LatestPackageSerializer
 from qfieldcloud.core.utils2 import storage
@@ -156,6 +157,7 @@ class LatestPackageView(views.APIView):
 )
 class LatestPackageDownloadFilesView(views.APIView):
     permission_classes = [permissions.IsAuthenticated, PackageViewPermissions]
+    content_negotiation_class = RawFileContentNegotiation
 
     def get(self, request, project_id, filename):
         """Download package file.

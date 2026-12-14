@@ -4,8 +4,7 @@ from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 
-from qfieldcloud.core.models import Person
-from qfieldcloud.core.tests.utils import setup_subscription_plans
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 from qfieldcloud.filestorage.models import File, FileVersion
 from qfieldcloud.project.enums import (
     QgsFieldConstraintStrength,
@@ -14,7 +13,6 @@ from qfieldcloud.project.enums import (
     QtType,
 )
 from qfieldcloud.project.models import (
-    Project,
     QgisLayer,
     QgisLayerField,
     QgisProject,
@@ -23,29 +21,26 @@ from qfieldcloud.project.models import (
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(TestCase):
+class QfcTestCase(QfcContentFixtureMixin, TestCase):
     """Tests for `QgisLayer` and `QgisLayerField` models."""
 
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        self.user1 = Person.objects.create_user(username="user1", password="abc123")
         self.qgis_project = self._create_qgis_project()
 
     def _create_qgis_project(self) -> QgisProject:
-        """Create a `Project`, an uploaded `.qgs` file and its `QgisProject`, so a `QgisLayer` has something to attach to."""
-        project = Project.objects.create(name="project", owner=self.user1)
-
+        """Create an uploaded `.qgs` file and its `QgisProject` for `p1`, so a `QgisLayer` has something to attach to."""
         file_version = FileVersion.objects.add_version(
-            project=project,
+            project=self.p1,
             filename="project.qgs",
             content=ContentFile(b"", "project.qgs"),
             file_type=File.FileType.PROJECT_FILE,
-            uploaded_by=self.user1,
+            uploaded_by=self.u1,
         )
 
         return QgisProject.objects.create(
-            project=project, file_version=file_version, crs="EPSG:3857"
+            project=self.p1, file_version=file_version, crs="EPSG:3857"
         )
 
     def _create_layer(self, qgis_layer_id: str, **overrides) -> QgisLayer:

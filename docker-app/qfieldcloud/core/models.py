@@ -50,7 +50,8 @@ logger = logging.getLogger(__name__)
 class BasemapProvider(models.TextChoices):
     NONE = "none", _("No basemap")
     OSM = "osm", _("OpenStreetMap")
-    CUSTOM = "custom", _("Custom XYZ basemap URL")
+    CUSTOM_XYZ_RASTER = "custom_xyz_raster", _("Custom XYZ raster URL")
+    CUSTOM_VECTOR_TILES = "custom_vector_tiles", _("Custom vector tiles style URL")
 
 
 class BasemapStyle(models.TextChoices):
@@ -200,6 +201,41 @@ class PersonQueryset(models.QuerySet):
 
         raise RuntimeError(f"Unsupported entity : {entity}")
 
+    def active(
+        self,
+        period_since: datetime,
+        period_until: datetime,
+        projects: models.QuerySet[Project] | None = None,
+    ) -> PersonQueryset:
+        """Returns the active users in the given time interval.
+
+        Active users are users triggering a job or pushing a delta.
+
+        Args:
+            period_since: inclusive beginning of the interval
+            period_until: inclusive end of the interval
+            projects: if provided, count the activity only on these projects
+        """
+        deltas_qs = Delta.objects.filter(
+            created_at__gte=period_since,
+            created_at__lte=period_until,
+        )
+        jobs_qs = Job.objects.filter(
+            created_at__gte=period_since,
+            created_at__lte=period_until,
+        )
+
+        if projects is not None:
+            deltas_qs = deltas_qs.filter(project__in=projects)
+            jobs_qs = jobs_qs.filter(project__in=projects)
+
+        users_with_delta = deltas_qs.values_list("created_by_id", flat=True).distinct()
+        users_with_jobs = jobs_qs.values_list("created_by_id", flat=True).distinct()
+
+        return self.filter(
+            Q(id__in=users_with_delta) | Q(id__in=users_with_jobs),
+        )
+
 
 class UserManager(InheritanceManagerMixin, DjangoUserManager):
     # NOTE you should never have `select_related("user")` if you want the polymorphism to work.
@@ -234,6 +270,14 @@ class PersonManager(UserManager):
 
     def for_entity(self, entity):
         return self.get_queryset().for_entity(entity)
+
+    def active(
+        self,
+        period_since: datetime,
+        period_until: datetime,
+        projects: models.QuerySet[Project] | None = None,
+    ):
+        return self.get_queryset().active(period_since, period_until, projects)
 
 
 class User(AbstractUser):
@@ -708,31 +752,16 @@ class Organization(User):
         assert period_since
         assert period_until
 
-        users_with_delta = (
-            Delta.objects.filter(
-                project__in=self.projects.all(),  # type: ignore
-                created_at__gte=period_since,
-                created_at__lte=period_until,
-            )
-            .values_list("created_by_id", flat=True)
-            .distinct()
-        )
-        users_with_jobs = (
-            Job.objects.filter(
-                project__in=self.projects.all(),  # type: ignore
-                created_at__gte=period_since,
-                created_at__lte=period_until,
-            )
-            .values_list("created_by_id", flat=True)
-            .distinct()
+        active_users_qs = Person.objects.active(
+            period_since,
+            period_until,
+            projects=self.projects.all(),
         )
 
         return Person.objects.filter(
             is_staff=False,
         ).filter(
-            Q(id__in=users_with_delta)
-            | Q(id__in=users_with_jobs)
-            | Q(id=self.organization_owner_id)
+            Q(id__in=active_users_qs.values("id")) | Q(id=self.organization_owner_id)
         )
 
     def save(self, *args, **kwargs):
@@ -867,16 +896,30 @@ class OrganizationMember(models.Model):
     natural_key.dependencies = ["core.organization", "core.user"]  # type: ignore[attr-defined]
 
     def clean(self) -> None:
+        # missing required fields are reported by the field validation
+        if not self.organization or not self.member:
+            return super().clean()
+
         if self.organization.organization_owner == self.member:
             raise ValidationError(_("Cannot add the organization owner as a member."))
 
-        subscription = self.organization.useraccount.current_subscription
+        # the members limit applies only when adding a new member,
+        # editing existing members must still be possible
+        if self._state.adding:
+            subscription = self.organization.useraccount.current_subscription
 
-        max_allowed_members = subscription.max_allowed_organization_members
-        current_members = subscription.organization_members_count
+            max_allowed_members = subscription.max_allowed_organization_members
+            current_members = subscription.organization_members_count
 
-        if max_allowed_members > -1 and current_members >= max_allowed_members:
-            raise ReachedMaxOrganizationMembersError
+            if max_allowed_members > -1 and current_members >= max_allowed_members:
+                raise ValidationError(
+                    _(
+                        "Cannot add new organization members, "
+                        "the subscription limit of maximum %(max_members)s member(s) has been reached."
+                    ),
+                    code=ReachedMaxOrganizationMembersError.code,
+                    params={"max_members": max_allowed_members},
+                )
 
         return super().clean()
 

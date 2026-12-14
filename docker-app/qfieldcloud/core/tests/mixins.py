@@ -7,9 +7,44 @@ from django.urls import reverse
 from rest_framework.response import Response
 
 from qfieldcloud.authentication.models import AuthToken
-from qfieldcloud.core.models import User
-from qfieldcloud.core.tests.utils import testdata_path
+from qfieldcloud.core.models import Organization, Person, User
+from qfieldcloud.core.tests.factories import (
+    OrganizationFactory,
+    PersonFactory,
+    ProjectFactory,
+)
+from qfieldcloud.core.tests.utils import setup_subscription_plans, testdata_path
 from qfieldcloud.project.models import Project
+
+
+class QfcContentFixtureMixin:
+    """Provides a common content fixture for test cases.
+
+    Creates the following objects in `setUp()`:
+        - `self.u1`: a person named "u1"
+        - `self.o1`: an organization named "o1", owned by `u1`
+        - `self.p1`: a private project named "p1", owned by `u1`
+
+    The default subscription plans are (re)created before the objects, so test cases
+    using this mixin must not call `setup_subscription_plans()` themselves after
+    `super().setUp()`, as it would delete the plans the fixture objects are subscribed to.
+
+    Tests that need slightly different objects should modify them at the start of
+    the test (or the test case's `setUp()`).
+    """
+
+    u1: Person
+    o1: Organization
+    p1: Project
+
+    def setUp(self) -> None:
+        super().setUp()  # type: ignore[misc]
+
+        setup_subscription_plans()
+
+        self.u1 = PersonFactory(username="u1")
+        self.o1 = OrganizationFactory(username="o1", organization_owner=self.u1)
+        self.p1 = ProjectFactory(name="p1", owner=self.u1)
 
 
 class QfcFilesTestCaseMixin:

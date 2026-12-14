@@ -13,22 +13,22 @@ from qfieldcloud.core.models import (
     TeamMember,
     User,
 )
-from qfieldcloud.core.tests.utils import set_subscription, setup_subscription_plans
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
+from qfieldcloud.core.tests.utils import set_subscription
 from qfieldcloud.project.enums import ProjectCollaboratorRole, ProjectRoleOrigins
 from qfieldcloud.project.models import Project
 
 logging.disable(logging.CRITICAL)
 
 
-class QfcTestCase(APITransactionTestCase):
+class QfcTestCase(QfcContentFixtureMixin, APITransactionTestCase):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        # user1 owns p1 and p2
-        # user1 owns o1
-        # user1 collaborates on p7
-        self.user1 = Person.objects.create_user(username="user1", password="abc123")
-        self.token1 = AuthToken.objects.get_or_create(user=self.user1)[0]
+        # u1 owns p1 and p2
+        # u1 owns o1
+        # u1 collaborates on p7
+        self.token1 = AuthToken.objects.get_or_create(user=self.u1)[0]
 
         # user2 owns p3 and p4
         # user2 admins o1
@@ -45,14 +45,7 @@ class QfcTestCase(APITransactionTestCase):
         self.user4 = Person.objects.create_user(username="user4", password="abc123")
         self.token4 = AuthToken.objects.get_or_create(user=self.user4)[0]
 
-        # organization1 owns p4 and p5
-        self.organization1 = Organization.objects.create(
-            username="organization1",
-            password="abc123",
-            type=User.Type.ORGANIZATION,
-            organization_owner=self.user1,
-        )
-
+        # o1 owns p4 and p5
         # organization2 exists just for confusion
         self.organization2 = Organization.objects.create(
             username="organization2",
@@ -62,13 +55,13 @@ class QfcTestCase(APITransactionTestCase):
         )
 
         self.membership1 = OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user2,
             role=OrganizationMember.Roles.ADMIN,
         )
 
         self.membership2 = OrganizationMember.objects.create(
-            organization=self.organization1,
+            organization=self.o1,
             member=self.user3,
             role=OrganizationMember.Roles.MEMBER,
         )
@@ -77,7 +70,7 @@ class QfcTestCase(APITransactionTestCase):
             username="team1_1",
             password="abc123",
             type=User.Type.TEAM,
-            team_organization=self.organization1,
+            team_organization=self.o1,
         )
 
         self.team2_1 = Team.objects.create(
@@ -92,12 +85,8 @@ class QfcTestCase(APITransactionTestCase):
             member=self.user3,
         )
 
-        self.project1 = Project.objects.create(
-            name="project1", is_public=False, owner=self.user1
-        )
-
         self.project2 = Project.objects.create(
-            name="project2", is_public=True, owner=self.user1
+            name="project2", is_public=True, owner=self.u1
         )
 
         self.project3 = Project.objects.create(
@@ -109,11 +98,11 @@ class QfcTestCase(APITransactionTestCase):
         )
 
         self.project5 = Project.objects.create(
-            name="project5", is_public=False, owner=self.organization1
+            name="project5", is_public=False, owner=self.o1
         )
 
         self.project6 = Project.objects.create(
-            name="project6", is_public=True, owner=self.organization1
+            name="project6", is_public=True, owner=self.o1
         )
 
         self.project7 = Project.objects.create(
@@ -125,12 +114,12 @@ class QfcTestCase(APITransactionTestCase):
         )
 
         self.project9 = Project.objects.create(
-            name="project9", is_public=False, owner=self.organization1
+            name="project9", is_public=False, owner=self.o1
         )
 
         self.collaborator1 = ProjectCollaborator.objects.create(
             project=self.project7,
-            collaborator=self.user1,
+            collaborator=self.u1,
             role=ProjectCollaboratorRole.REPORTER,
         )
 
@@ -143,7 +132,7 @@ class QfcTestCase(APITransactionTestCase):
         # update user default plan to disable collaborations
         set_subscription(
             [
-                self.user1,
+                self.u1,
                 self.user2,
                 self.user3,
                 self.user4,
@@ -193,10 +182,10 @@ class QfcTestCase(APITransactionTestCase):
         # should get all the available users
         queryset_ids = querysets_utils.get_users("").values_list("id", flat=True)
         self.assertEqual(len(queryset_ids), 8)
-        self.assertTrue(self.user1.id in queryset_ids)
+        self.assertTrue(self.u1.id in queryset_ids)
         self.assertTrue(self.user2.id in queryset_ids)
         self.assertTrue(self.user3.id in queryset_ids)
-        self.assertTrue(self.organization1.user_ptr_id in queryset_ids)
+        self.assertTrue(self.o1.user_ptr_id in queryset_ids)
         self.assertTrue(self.organization2.user_ptr_id in queryset_ids)
         self.assertTrue(self.team1_1.user_ptr_id in queryset_ids)
         self.assertTrue(self.team2_1.user_ptr_id in queryset_ids)
@@ -211,7 +200,7 @@ class QfcTestCase(APITransactionTestCase):
             "", exclude_organizations=True
         ).values_list("id", flat=True)
         self.assertEqual(len(queryset_ids), 6)
-        self.assertTrue(self.user1.id in queryset_ids)
+        self.assertTrue(self.u1.id in queryset_ids)
         self.assertTrue(self.user2.id in queryset_ids)
         self.assertTrue(self.user3.id in queryset_ids)
         self.assertTrue(self.user4.id in queryset_ids)
@@ -223,31 +212,31 @@ class QfcTestCase(APITransactionTestCase):
             "id", flat=True
         )
         self.assertEqual(len(queryset_ids), 6)
-        self.assertTrue(self.user1.id in queryset_ids)
+        self.assertTrue(self.u1.id in queryset_ids)
         self.assertTrue(self.user2.id in queryset_ids)
         self.assertTrue(self.user3.id in queryset_ids)
         self.assertTrue(self.user4.id in queryset_ids)
-        self.assertTrue(self.organization1.user_ptr_id in queryset_ids)
+        self.assertTrue(self.o1.user_ptr_id in queryset_ids)
         self.assertTrue(self.organization2.user_ptr_id in queryset_ids)
 
         # should get all the users, that are not members or owners of an organization, or teams within the organization
-        queryset_ids = querysets_utils.get_users(
-            "", organization=self.organization1
-        ).values_list("id", flat=True)
+        queryset_ids = querysets_utils.get_users("", organization=self.o1).values_list(
+            "id", flat=True
+        )
         self.assertEqual(len(queryset_ids), 3)
         self.assertTrue(self.user4.id in queryset_ids)
         self.assertTrue(self.organization2.user_ptr_id in queryset_ids)
         self.assertTrue(self.team1_1.user_ptr_id in queryset_ids)
 
         # should get all the users, that are not members or owner of a project
-        queryset_ids = querysets_utils.get_users("", project=self.project1).values_list(
+        queryset_ids = querysets_utils.get_users("", project=self.p1).values_list(
             "id", flat=True
         )
         self.assertEqual(len(queryset_ids), 5)
         self.assertTrue(self.user2.id in queryset_ids)
         self.assertTrue(self.user3.id in queryset_ids)
         self.assertTrue(self.user4.id in queryset_ids)
-        self.assertTrue(self.organization1.user_ptr_id in queryset_ids)
+        self.assertTrue(self.o1.user_ptr_id in queryset_ids)
         self.assertTrue(self.organization2.user_ptr_id in queryset_ids)
 
         # should get all the users, that are not members or owner of a project
@@ -255,7 +244,7 @@ class QfcTestCase(APITransactionTestCase):
             "id", flat=True
         )
         self.assertEqual(len(queryset_ids), 6)
-        self.assertTrue(self.user1.id in queryset_ids)
+        self.assertTrue(self.u1.id in queryset_ids)
         self.assertTrue(self.user2.id in queryset_ids)
         self.assertTrue(self.user3.id in queryset_ids)
         self.assertTrue(self.user4.id in queryset_ids)
@@ -264,7 +253,7 @@ class QfcTestCase(APITransactionTestCase):
 
         # should get all the users, that are not members or owner of a project and are not an organization
         queryset_ids = querysets_utils.get_users(
-            "", project=self.project1, exclude_organizations=True
+            "", project=self.p1, exclude_organizations=True
         ).values_list("id", flat=True)
         self.assertEqual(len(queryset_ids), 3)
         self.assertTrue(self.user2.id in queryset_ids)
@@ -282,14 +271,14 @@ class QfcTestCase(APITransactionTestCase):
         # (via `invert`), except those already a member of the team
         queryset_ids = querysets_utils.get_users(
             "",
-            organization=self.organization1,
+            organization=self.o1,
             invert=True,
             exclude_members_of_team=self.team1_1,
         ).values_list("id", flat=True)
         self.assertEqual(len(queryset_ids), 3)
-        self.assertTrue(self.user1.id in queryset_ids)
+        self.assertTrue(self.u1.id in queryset_ids)
         self.assertTrue(self.user2.id in queryset_ids)
-        self.assertTrue(self.organization1.user_ptr_id in queryset_ids)
+        self.assertTrue(self.o1.user_ptr_id in queryset_ids)
         self.assertFalse(self.user3.id in queryset_ids)
 
     def test_projects_roles_and_role_origins(self):
@@ -298,17 +287,17 @@ class QfcTestCase(APITransactionTestCase):
         role_origins = ProjectRoleOrigins
 
         # fmt: off
-        self.assertProjectRole(self.project1, self.user1, roles.ADMIN, role_origins.PROJECTOWNER, True)
-        self.assertProjectRole(self.project2, self.user1, roles.ADMIN, role_origins.PROJECTOWNER, True)
-        self.assertProjectRole(self.project3, self.user1, None, None, False)
-        self.assertProjectRole(self.project4, self.user1, roles.READER, role_origins.PUBLIC, True)
-        self.assertProjectRole(self.project5, self.user1, roles.ADMIN, role_origins.ORGANIZATIONOWNER, True)
-        self.assertProjectRole(self.project6, self.user1, roles.ADMIN, role_origins.ORGANIZATIONOWNER, True)
-        self.assertProjectRole(self.project7, self.user1, roles.REPORTER, role_origins.COLLABORATOR, False)
-        self.assertProjectRole(self.project8, self.user1, roles.READER, role_origins.PUBLIC, True)
-        self.assertProjectRole(self.project9, self.user1, roles.ADMIN, role_origins.ORGANIZATIONOWNER, True)
+        self.assertProjectRole(self.p1, self.u1, roles.ADMIN, role_origins.PROJECTOWNER, True)
+        self.assertProjectRole(self.project2, self.u1, roles.ADMIN, role_origins.PROJECTOWNER, True)
+        self.assertProjectRole(self.project3, self.u1, None, None, False)
+        self.assertProjectRole(self.project4, self.u1, roles.READER, role_origins.PUBLIC, True)
+        self.assertProjectRole(self.project5, self.u1, roles.ADMIN, role_origins.ORGANIZATIONOWNER, True)
+        self.assertProjectRole(self.project6, self.u1, roles.ADMIN, role_origins.ORGANIZATIONOWNER, True)
+        self.assertProjectRole(self.project7, self.u1, roles.REPORTER, role_origins.COLLABORATOR, False)
+        self.assertProjectRole(self.project8, self.u1, roles.READER, role_origins.PUBLIC, True)
+        self.assertProjectRole(self.project9, self.u1, roles.ADMIN, role_origins.ORGANIZATIONOWNER, True)
 
-        self.assertProjectRole(self.project1, self.user2, None, None, False)
+        self.assertProjectRole(self.p1, self.user2, None, None, False)
         self.assertProjectRole(self.project2, self.user2, roles.READER, role_origins.PUBLIC, True)
         self.assertProjectRole(self.project3, self.user2, roles.ADMIN, role_origins.PROJECTOWNER, True)
         self.assertProjectRole(self.project4, self.user2, roles.ADMIN, role_origins.PROJECTOWNER, True)
@@ -318,7 +307,7 @@ class QfcTestCase(APITransactionTestCase):
         self.assertProjectRole(self.project8, self.user2, roles.READER, role_origins.PUBLIC, True)
         self.assertProjectRole(self.project9, self.user2, roles.ADMIN, role_origins.ORGANIZATIONADMIN, True)
 
-        self.assertProjectRole(self.project1, self.user3, None, None, False)
+        self.assertProjectRole(self.p1, self.user3, None, None, False)
         self.assertProjectRole(self.project2, self.user3, roles.READER, role_origins.PUBLIC, True)
         self.assertProjectRole(self.project3, self.user3, None, None, False)
         self.assertProjectRole(self.project4, self.user3, roles.READER, role_origins.PUBLIC, True)
@@ -336,42 +325,51 @@ class QfcTestCase(APITransactionTestCase):
         role_origins = ProjectRoleOrigins
 
         # Initial user setup
-        u = Person.objects.create(username="u")
-        o = Organization.objects.create(username="o", organization_owner=u)
-        p = Project.objects.create(name="p", owner=u, is_public=True)
+        self.p1.is_public = True
+        self.p1.save(update_fields=["is_public"])
 
         subscription = set_subscription(
-            u,
+            self.u1,
             max_premium_collaborators_per_private_project=1,
         )
 
-        u1 = Person.objects.create(username="u1")
+        u2 = Person.objects.create(username="u2")
 
         # A public project is readable
-        self.assertProjectRole(p, u1, roles.READER, role_origins.PUBLIC, True)
+        self.assertProjectRole(self.p1, u2, roles.READER, role_origins.PUBLIC, True)
 
         # Normal collaboration works on a public project
         ProjectCollaborator.objects.create(
-            project=p, collaborator=u1, role=roles.MANAGER
+            project=self.p1, collaborator=u2, role=roles.MANAGER
         )
-        self.assertProjectRole(p, u1, roles.MANAGER, role_origins.COLLABORATOR, True)
+        self.assertProjectRole(
+            self.p1, u2, roles.MANAGER, role_origins.COLLABORATOR, True
+        )
 
         # The project can go private while its collaborator count is within the plan limit
-        p.is_public = False
-        p.save()
-        self.assertProjectRole(p, u1, roles.MANAGER, role_origins.COLLABORATOR, True)
+        self.p1.is_public = False
+        self.p1.save()
+        self.assertProjectRole(
+            self.p1, u2, roles.MANAGER, role_origins.COLLABORATOR, True
+        )
 
         # Dropping the plan limit below the collaborator count invalidates the role.
         # The project is locked and the collaborator stays on the project but loses access.
         subscription.plan.max_premium_collaborators_per_private_project = 0
         subscription.plan.save()
-        self.assertProjectRole(p, u1, roles.MANAGER, role_origins.COLLABORATOR, False)
+        self.assertProjectRole(
+            self.p1, u2, roles.MANAGER, role_origins.COLLABORATOR, False
+        )
 
         # Making the owner an organization is not enough as user is not member of that org
-        p.owner = o
-        p.save()
-        self.assertProjectRole(p, u1, roles.MANAGER, role_origins.COLLABORATOR, False)
+        self.p1.owner = self.o1
+        self.p1.save()
+        self.assertProjectRole(
+            self.p1, u2, roles.MANAGER, role_origins.COLLABORATOR, False
+        )
 
         # As the user must be member of the organization
-        OrganizationMember.objects.create(organization=o, member=u1)
-        self.assertProjectRole(p, u1, roles.MANAGER, role_origins.COLLABORATOR, True)
+        OrganizationMember.objects.create(organization=self.o1, member=u2)
+        self.assertProjectRole(
+            self.p1, u2, roles.MANAGER, role_origins.COLLABORATOR, True
+        )

@@ -14,8 +14,9 @@ from drf_spectacular.utils import (
     extend_schema,
     extend_schema_view,
 )
-from qfieldcloud.core import exceptions, pagination, permissions_utils, utils
-from qfieldcloud.core.drf_utils import QfcOrderingFilter
+from qfieldcloud.core import exceptions, permissions_utils, utils
+from qfieldcloud.core.drf_utils import pagination
+from qfieldcloud.core.drf_utils.filters import QfcOrderingFilter
 from qfieldcloud.core.models import Delta, FaultyDeltaFile
 from qfieldcloud.core.serializers import DeltaSerializer
 from qfieldcloud.core.utils2 import jobs
@@ -78,7 +79,14 @@ class ListCreateDeltasView(generics.ListCreateAPIView):
         created_deltas = []
 
         try:
-            deltafile_json = json.load(request_file)
+            try:
+                deltafile_json = json.load(request_file)
+            except json.JSONDecodeError as err:
+                # The client sent a deltafile that is not a JSON document (e.g. empty or truncated upload).
+                exc = exceptions.DeltafileValidationError()
+                exc.message = f"Deltafile is not a valid JSON document: {err}"
+                raise exc from err
+
             utils.get_deltafile_schema_validator().validate(deltafile_json)
 
             deltafile_id = deltafile_json["id"]

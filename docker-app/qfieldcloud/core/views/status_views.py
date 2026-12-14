@@ -98,8 +98,10 @@ class APIStatusView(views.APIView):
                 cursor.execute("SELECT 1")
 
             return StatusValue.OK
-        except Exception:
-            logger.error('Failed to connect to the database "default".', exc_info=True)
+        except Exception:  # noqa: BLE001
+            logger.warning(
+                'Failed to connect to the database "default".', exc_info=True
+            )
 
             # just to be safe, we catch all exceptions and set the status to error again.
             return StatusValue.ERROR
@@ -120,12 +122,12 @@ class APIStatusView(views.APIView):
 
             try:
                 if not storage.check_status():
-                    logger.error(f"Storage '{storage_key}' is not reachable.")
+                    logger.warning(f"Storage '{storage_key}' is not reachable.")
 
                     # no need to check other storages if one already failed
                     return StatusValue.ERROR
-            except Exception:
-                logger.error(
+            except Exception:  # noqa: BLE001
+                logger.warning(
                     f"Storage '{storage_key}' raised an error while checking status.",
                     exc_info=True,
                 )

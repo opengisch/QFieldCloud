@@ -29,7 +29,7 @@ from qfieldcloud.core.models import (
     Secret,
     Team,
 )
-from qfieldcloud.core.tests.utils import setup_subscription_plans
+from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 from qfieldcloud.project.enums import ProjectCollaboratorRole
 from qfieldcloud.project.models import Project
 
@@ -60,39 +60,32 @@ class MisconfiguredSecretAdmin(SecretAdmin):
     list_display_auto_fkey_fields = ("name",)
 
 
-class QfcTestCase(TransactionTestCase):
+class QfcTestCase(QfcContentFixtureMixin, TransactionTestCase):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
+
+        self.u1.email = "u1@example.com"
+        self.u1.save(update_fields=["email"])
+
         self.superuser = Person.objects.create_superuser(
             username="superuser", password="secret", email="super@example.com"
-        )
-        self.user1 = Person.objects.create_user(
-            username="user1", password="abc123", email="user1@example.com"
         )
         self.user2 = Person.objects.create_user(
             username="user2", password="abc123", email="user2@example.com"
         )
 
         # we need to create these objects to be able to test sort by column
-        self.project = Project.objects.create(
-            name="project",
-            owner=self.superuser,
-        )
-        self.organization = Organization.objects.create(
-            username="organization",
-            organization_owner=self.superuser,
-        )
         self.team = Team.objects.create(
-            username="@organization/team",
-            team_organization=self.organization,
+            username="@o1/team",
+            team_organization=self.o1,
         )
         self.job = ProcessProjectfileJob.objects.create(
-            project=self.project,
+            project=self.p1,
             created_by=self.superuser,
         )
         self.delta = Delta.objects.create(
             deltafile_id="f85b4d28-2444-40ce-95a8-6502bf4f00d9",
-            project=self.project,
+            project=self.p1,
             client_id="f85b4d28-2444-40ce-95a8-6502bf4f00d9",
             created_by=self.superuser,
             content={},
@@ -202,7 +195,7 @@ class QfcTestCase(TransactionTestCase):
         )
 
     def test_admin_urls_redirect_non_staff_users_to_login(self):
-        self.client.force_login(self.user1)
+        self.client.force_login(self.u1)
 
         urlconf = __import__(settings.ROOT_URLCONF, {}, {}, [""])
 
@@ -227,39 +220,33 @@ class QfcTestCase(TransactionTestCase):
                 self.assertEqual(resp.url, f"{reverse('admin:login')}?next={url}")
 
     def test_global_search_finds_related_objects_of_the_searched_person(self):
-        project1 = Project.objects.create(name="project1", owner=self.user1)
         project2 = Project.objects.create(name="project2", owner=self.user2)
-        org1 = Organization.objects.create(
-            username="org1", organization_owner=self.user1
-        )
         org2 = Organization.objects.create(
             username="org2", organization_owner=self.user2
         )
 
-        # user1 is related to user2's project and organization, but doesn't own them
+        # u1 is related to user2's project and organization, but doesn't own them
         ProjectCollaborator.objects.create(
-            collaborator=self.user1,
+            collaborator=self.u1,
             project=project2,
             role=ProjectCollaboratorRole.EDITOR,
         )
-        OrganizationMember.objects.create(organization=org2, member=self.user1)
+        OrganizationMember.objects.create(organization=org2, member=self.u1)
 
         self.client.force_login(self.superuser)
 
-        resp = self.client.get(
-            reverse("admin:global_search"), {"q": "user1@example.com"}
-        )
+        resp = self.client.get(reverse("admin:global_search"), {"q": "u1@example.com"})
         results = resp.context["results"]
 
         with self.subTest("Test the view finds the searched person"):
-            self.assertEqual(resp.context["person_result"], self.user1)
+            self.assertEqual(resp.context["person_result"], self.u1)
 
         with self.subTest("Test the view lists only the projects owned by the person"):
             projects = results["projects"]["page_obj"]
 
             # `project2`, where the person is only a collaborator, is left out
             self.assertEqual(len(projects), 1)
-            self.assertEqual(projects[0], project1)
+            self.assertEqual(projects[0], self.p1)
 
         with self.subTest(
             "Test the view lists only the organizations owned by the person"
@@ -268,27 +255,26 @@ class QfcTestCase(TransactionTestCase):
 
             # `org2`, where the person is only a member, is left out
             self.assertEqual(len(organizations), 1)
-            self.assertEqual(organizations[0], org1)
+            self.assertEqual(organizations[0], self.o1)
 
         with self.subTest("Test the view lists only the person's own subscription"):
             subscriptions = results["subscriptions"]["page_obj"]
 
             self.assertEqual(len(subscriptions), 1)
-            self.assertEqual(subscriptions[0].account.user.username, "user1")
+            self.assertEqual(subscriptions[0].account.user.username, "u1")
 
     def test_email_address_admin_export_emails_to_csv_streams_contact_details(self):
         # the primary allauth email address takes precedence over the user's own email
         EmailAddress.objects.create(
-            user=self.user1,
-            email="user1-primary@example.com",
+            user=self.u1,
+            email="u1-primary@example.com",
             primary=True,
             verified=True,
         )
         # users without any email are left out of the export
         Person.objects.create_user(username="user3", password="abc123", email="")
-        Organization.objects.create(
-            username="org1", organization_owner=self.user1, email="org1@example.com"
-        )
+        self.o1.email = "o1@example.com"
+        self.o1.save(update_fields=["email"])
 
         self.client.force_login(self.superuser)
 
@@ -338,17 +324,17 @@ class QfcTestCase(TransactionTestCase):
             self.assertEqual(
                 rows,
                 [
-                    ("superuser", "1", "super@example.com", "", "", ""),
-                    ("user1", "1", "user1-primary@example.com", "True", "", ""),
-                    ("user2", "1", "user2@example.com", "", "", ""),
+                    ("u1", "1", "u1-primary@example.com", "True", "", ""),
                     (
-                        "org1",
+                        "o1",
                         "2",
-                        "org1@example.com",
+                        "o1@example.com",
                         "",
-                        "user1",
-                        "user1-primary@example.com",
+                        "u1",
+                        "u1-primary@example.com",
                     ),
+                    ("superuser", "1", "super@example.com", "", "", ""),
+                    ("user2", "1", "user2@example.com", "", "", ""),
                 ],
             )
 
@@ -359,7 +345,7 @@ class QfcTestCase(TransactionTestCase):
         self.client.force_login(staff_user)
 
         resp = self.client.get(
-            reverse("admin:project_project_add_secret", args=[self.project.pk])
+            reverse("admin:project_project_add_secret", args=[self.p1.pk])
         )
 
         self.assertEqual(resp.status_code, 403)
@@ -369,8 +355,8 @@ class QfcTestCase(TransactionTestCase):
         secret = Secret.objects.create(
             name="SECRET1",
             type=Secret.Type.ENVVAR,
-            organization=self.organization,
-            created_by=self.user1,
+            organization=self.o1,
+            created_by=self.u1,
             value="value",
         )
         secret_admin = qfc_admin_site._registry[Secret]
@@ -396,7 +382,7 @@ class QfcTestCase(TransactionTestCase):
         with self.subTest("Test a set foreign key renders a link to its change view"):
             self.assertEqual(
                 organization_link(secret),
-                f'<a href="{reverse("admin:core_organization_change", args=[self.organization.pk])}" class="text-link">organization</a>',
+                f'<a href="{reverse("admin:core_organization_change", args=[self.o1.pk])}" class="text-link">o1</a>',
             )
 
         with self.subTest("Test an empty foreign key renders a dash"):

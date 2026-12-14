@@ -17,16 +17,17 @@ from rest_framework.response import Response
 from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.core.models import (
-    Organization,
     OrganizationMember,
     Person,
     ProjectCollaborator,
     User,
 )
-from qfieldcloud.core.tests.mixins import QfcFilesTestCaseMixin
+from qfieldcloud.core.tests.mixins import (
+    QfcContentFixtureMixin,
+    QfcFilesTestCaseMixin,
+)
 from qfieldcloud.core.tests.utils import (
     get_named_file_with_size,
-    setup_subscription_plans,
 )
 from qfieldcloud.filestorage.models import File, FileVersion
 from qfieldcloud.project.enums import ProjectCollaboratorRole
@@ -44,18 +45,13 @@ def qgis_contents(seconds: int = 0, version: str = "3.44.7-Solothurn") -> String
     )
 
 
-class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
+class QfcTestCase(
+    QfcContentFixtureMixin, QfcFilesTestCaseMixin, APITransactionTestCase
+):
     def setUp(self):
-        setup_subscription_plans()
+        super().setUp()
 
-        # Create a user
-        self.u1 = Person.objects.create_user(username="u1", password="abc123")
         self.t1 = self._get_token_for_user(self.u1)
-        self.p1 = Project.objects.create(
-            owner=self.u1,
-            name="p1",
-            file_storage="default",
-        )
 
     def refresh_project(self) -> None:
         self.p1.refresh_from_db(
@@ -430,27 +426,25 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         self.assertIsNone(self.p1.the_qgis_file_name)
 
     def test_upload_file_by_organization_admin_succeeds(self):
-        # create a new organization and a user that has role ADMIN in the organization
+        # create a user that has role ADMIN in the organization
         u2 = Person.objects.create_user(username="u2", password="abc123")
-        o1 = Organization.objects.create(username="o1", organization_owner=self.u1)
         OrganizationMember.objects.create(
-            member=u2, organization=o1, role=OrganizationMember.Roles.ADMIN
+            member=u2, organization=self.o1, role=OrganizationMember.Roles.ADMIN
         )
 
-        self.p1.owner = o1
+        self.p1.owner = self.o1
         self.p1.save(update_fields=["owner"])
 
         self.assertFileUploaded(u2, self.p1, "file.name", StringIO("Hello1!"))
 
     def test_upload_file_by_organization_member_fails(self):
-        # create a new organization and a user that has role MEMBER in the organization
+        # create a user that has role MEMBER in the organization
         u2 = Person.objects.create_user(username="u2", password="abc123")
-        o1 = Organization.objects.create(username="o1", organization_owner=self.u1)
         OrganizationMember.objects.create(
-            member=u2, organization=o1, role=OrganizationMember.Roles.MEMBER
+            member=u2, organization=self.o1, role=OrganizationMember.Roles.MEMBER
         )
 
-        self.p1.owner = o1
+        self.p1.owner = self.o1
         self.p1.save(update_fields=["owner"])
 
         response = self._upload_file(u2, self.p1, "file.name", StringIO("Hello1!"))
@@ -462,11 +456,10 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         self.assertIsNone(self.p1.the_qgis_file_name)
 
     def test_upload_by_non_organization_member_fails(self):
-        # create a new organization and a user that is not a member
+        # create a user that is not a member
         u2 = Person.objects.create_user(username="u2", password="abc123")
-        o1 = Organization.objects.create(username="o1", organization_owner=self.u1)
 
-        self.p1.owner = o1
+        self.p1.owner = self.o1
         self.p1.save(update_fields=["owner"])
 
         response = self._upload_file(u2, self.p1, "file.name", StringIO("Hello1!"))
@@ -642,6 +635,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         response = self._delete_file(self.u1, self.p1, "not_existing.file")
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(response.json()["code"], "object_not_found")
 
     def test_delete_existing_file_version_succeeds(self):
         self.assertFileUploaded(self.u1, self.p1, "file.name", StringIO("Hello1!"))
@@ -709,6 +703,7 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         versions_qs = self.p1.get_file("file.name").versions.all()
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(response.json()["code"], "object_not_found")
         self.assertEqual(self.p1.project_files.count(), 1)
         self.assertEqual(versions_qs.count(), 2)
         self.assertEqual(versions_qs[0].content.read(), b"Hello2!")
@@ -1143,3 +1138,54 @@ class QfcTestCase(QfcFilesTestCaseMixin, APITransactionTestCase):
         # nonexistent file
         response = self._get_file_metadata(self.u1, self.p1, "nonexistent.file")
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_download_file_with_non_json_accept_header_succeeds(self):
+        self.assertFileUploaded(self.u1, self.p1, "data.gpkg", StringIO("Hello!"))
+
+        response = self._download_file(
+            self.u1,
+            self.p1,
+            "data.gpkg",
+            headers={"Accept": "application/geopackage+sqlite3"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsInstance(response, FileResponse)
+        self.assertEqual(b"".join(response.streaming_content), b"Hello!")
+
+    def test_download_thumbnail_with_non_json_accept_header_succeeds(self):
+        self.p1.thumbnail = ContentFile(b"\x89PNG fake", "thumbnail.png")
+        self.p1.save()
+
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.t1.key)
+        response = self.client.get(
+            reverse(
+                "filestorage_project_thumbnails", kwargs={"project_id": self.p1.id}
+            ),
+            headers={"Accept": "image/png"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(b"".join(response.streaming_content), b"\x89PNG fake")
+
+    def test_download_avatar_with_non_json_accept_header_succeeds(self):
+        self.u1.useraccount.avatar = ContentFile("<svg />", "avatar.svg")
+        self.u1.useraccount.save()
+
+        response = self.client.get(
+            reverse("filestorage_avatars", kwargs={"public_id": self.u1.public_id}),
+            headers={"Accept": "image/svg+xml"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(b"".join(response.streaming_content), b"<svg />")
+
+    def test_list_files_with_non_json_accept_header_fails(self):
+        """Only raw file responses ignore the `Accept` header, JSON endpoints still respect it."""
+        self.client.credentials(HTTP_AUTHORIZATION="Token " + self.t1.key)
+        response = self.client.get(
+            reverse("filestorage_list_files", kwargs={"project_id": self.p1.id}),
+            headers={"Accept": "application/geopackage+sqlite3"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_406_NOT_ACCEPTABLE)

@@ -185,7 +185,7 @@ def get_slim_project_or_raise(project_id: uuid.UUID | str | None) -> Project:
     in `ProjectQueryset`). Fetching more fields off the result triggers extra queries,
     so for anything that needs the full project, use `get_object_or_404(Project, ...)`.
     """
-    # NOTE raises `Http404`, not `Project.DoesNotExist`: DRF treats both the same, see `core.rest_utils.exception_handler`.
+    # NOTE raises `Http404`, not `Project.DoesNotExist`: DRF treats both the same, see `core.drf_utils.utils.exception_handler`.
     # TODO @suricactus: add `qs.fetch_mode(models.RAISE)` once on Django 6.1, see https://app.clickup.com/t/2192114/QF-8624
     return get_object_or_404(Project.objects.slim(), pk=project_id)  # type: ignore[attr-defined]
 
@@ -514,23 +514,6 @@ class Project(models.Model):
         max_length=100,
         null=True,
         blank=True,
-        editable=False,
-    )
-
-    file_storage_migrated_at = models.DateTimeField(
-        _("File Storage Migrated At"),
-        blank=True,
-        null=True,
-        editable=False,
-    )
-
-    locked_at = models.DateTimeField(
-        _("Locked at"),
-        help_text=_(
-            "If not null, it means that the project is being migrated, and the datetime represents when the project was temporarily locked. Locking is internal QFieldCloud mechanism related to file storage migration or other file operations."
-        ),
-        blank=True,
-        null=True,
         editable=False,
     )
 
