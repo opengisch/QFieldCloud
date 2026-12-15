@@ -1,6 +1,6 @@
 imageio==2.*
 requests-mock==1.*
-selenium==4.54.0
+selenium==4.55.0
 coverage==7.18.0
 geopandas==1.2.1
 factory-boy==3.3.3
