@@ -34,7 +34,6 @@ from qfieldcloud.core.admin import (
     redirect_to_add_secret,
     redirect_to_changelist,
 )
-from qfieldcloud.core.exceptions import TagLimitExceededError, TagNameTooLongError
 from qfieldcloud.core.models import ProcessProjectfileJob, ProjectCollaborator, User
 from qfieldcloud.core.utils import get_file_storage_choices
 from qfieldcloud.core.utils2 import jobs
@@ -51,9 +50,8 @@ from qfieldcloud.project.models import (
     Tag,
 )
 from qfieldcloud.project.utils.tags_utils import (
-    check_tag_limit,
-    clean_tag_names,
     set_project_tags,
+    validate_tag_names,
 )
 
 
@@ -523,13 +521,7 @@ class ProjectForm(QfcBaseModelForm):
         tag_names_field.choices = choices
 
     def clean_tag_names(self) -> list[str]:
-        try:
-            tag_names = clean_tag_names(self.cleaned_data["tag_names"])
-            check_tag_limit(tag_names)
-        except (TagNameTooLongError, TagLimitExceededError) as err:
-            raise ValidationError(err.detail, code=err.code)
-
-        return tag_names
+        return validate_tag_names(self.cleaned_data["tag_names"])
 
     def clean(self):
         cleaned_data = super().clean()

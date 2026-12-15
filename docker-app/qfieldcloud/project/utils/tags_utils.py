@@ -1,6 +1,7 @@
 from collections.abc import Iterable
 
 from constance import config
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from qfieldcloud.core.exceptions import TagLimitExceededError, TagNameTooLongError
 from qfieldcloud.core.models import User
@@ -129,3 +130,18 @@ def check_tag_limit(tags: list[str]) -> None:
 
     if len(tags) > limit:
         raise TagLimitExceededError(f"A project can have at most {limit} tags.")
+
+
+def validate_tag_names(raw_names: Iterable[str]) -> list[str]:
+    """Return the cleaned tag names for a form, see `clean_tag_names()`.
+
+    Raises:
+        ValidationError: `TagNameTooLongError` or `TagLimitExceededError`.
+    """
+    try:
+        tag_names = clean_tag_names(raw_names)
+        check_tag_limit(tag_names)
+    except (TagNameTooLongError, TagLimitExceededError) as err:
+        raise ValidationError(err.detail, code=err.code)
+
+    return tag_names
