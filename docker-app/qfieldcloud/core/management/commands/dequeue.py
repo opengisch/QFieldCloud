@@ -27,6 +27,10 @@ DEQUEUE_ADVISORY_LOCK_ID = 18_102_002
 # How long a worker waits for its turn to dequeue, before it gives up and tries again later.
 DEQUEUE_LOCK_TIMEOUT_MS = 10_000
 
+# How long a worker may hold the lock without running a query, before Postgres closes its session.
+# Otherwise a frozen or disconnected worker would block all the other workers from dequeuing.
+DEQUEUE_IDLE_TIMEOUT_MS = 30_000
+
 
 class GracefulKiller:
     alive = True
@@ -81,6 +85,10 @@ class Command(BaseCommand):
                         cursor.execute(
                             "SELECT set_config('lock_timeout', %s, true)",
                             [f"{DEQUEUE_LOCK_TIMEOUT_MS}ms"],
+                        )
+                        cursor.execute(
+                            "SELECT set_config('idle_in_transaction_session_timeout', %s, true)",
+                            [f"{DEQUEUE_IDLE_TIMEOUT_MS}ms"],
                         )
                         # Only one worker at a time can pick a job, otherwise two workers might
                         # pick jobs of the same project. Released at the end of the transaction.

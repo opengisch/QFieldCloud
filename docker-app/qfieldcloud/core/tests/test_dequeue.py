@@ -5,7 +5,7 @@ from typing import Any
 from unittest import mock
 
 from django.core.management import call_command
-from django.db import DEFAULT_DB_ALIAS, connection, connections
+from django.db import DEFAULT_DB_ALIAS, DatabaseError, connection, connections
 from django.test import TransactionTestCase
 
 from qfieldcloud.core.models import Job, PackageJob
@@ -180,5 +180,57 @@ class QfcTestCase(QfcContentFixtureMixin, TransactionTestCase):
         self.assertEqual(job.id, p1_job.id)
 
         # 7. The new status must be stored in the database
+        p1_job.refresh_from_db()
+        self.assertEqual(p1_job.status, Job.Status.QUEUED)
+
+    def test_frozen_worker_does_not_block_the_other_workers(self) -> None:
+        # 1. Create a single job, that both workers will try to dequeue.
+        p1_job = self._create_job(self.p1)
+
+        worker2_jobs: list[Job | None] = []
+
+        def freeze_worker1_while_worker2_dequeues(
+            execute: Callable, sql: str, params: Any, many: bool, context: dict
+        ) -> Any:
+            # 3. worker1 has the lock and is about to select a job,
+            # but before worker1 executes anything, we start worker2 to dequeue on its own DB session.
+            if "FOR UPDATE" in sql:
+                worker1_connection = connections[DEFAULT_DB_ALIAS]
+                connections[DEFAULT_DB_ALIAS] = self.other_connection
+                try:
+                    # This line freezes worker1: both workers run in the same thread, so worker1
+                    # cannot continue until worker2 is done. Meanwhile worker1 has an open
+                    # transaction, but sends no queries, i.e. "idle in transaction". Postgres
+                    # closes the session of worker1 after 500ms, which releases the lock, so
+                    # worker2 gets the lock long before its own 5s timeout.
+
+                    # worker2 dequeue
+                    worker2_jobs.append(self._dequeue())
+                finally:
+                    connections[DEFAULT_DB_ALIAS] = worker1_connection
+
+            # 4. worker1 wakes up and sends its query, which fails as its DB session is already
+            # closed.
+            return execute(sql, params, many, context)
+
+        # 2. Attempt dequeuing with worker1, but freeze it right after it gets the lock,
+        # see `freeze_worker1_while_worker2_dequeues`. worker1 must fail instead of running a job.
+        with (
+            mock.patch.object(dequeue, "DEQUEUE_IDLE_TIMEOUT_MS", 500),
+            mock.patch.object(dequeue, "DEQUEUE_LOCK_TIMEOUT_MS", 5_000),
+            connection.execute_wrapper(freeze_worker1_while_worker2_dequeues),
+            self.assertRaises(DatabaseError),
+        ):
+            # worker1 dequeue
+            self._dequeue()
+
+        # 5. worker2 got the lock and dequeued the job.
+        self.assertEqual(len(worker2_jobs), 1)
+        self.assertIsNotNone(worker2_jobs[0])
+        # make typing happy
+        assert worker2_jobs[0]
+        self.assertEqual(worker2_jobs[0].id, p1_job.id)
+
+        # 6. The new status must be stored in the database.
         p1_job.refresh_from_db()
         self.assertEqual(p1_job.status, Job.Status.QUEUED)
