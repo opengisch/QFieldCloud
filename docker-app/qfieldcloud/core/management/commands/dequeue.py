@@ -6,7 +6,8 @@ from typing import Any
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core.management.base import BaseCommand, CommandParser
-from django.db import connection, transaction
+from django.db import OperationalError, connection, transaction
+from psycopg2.errors import LockNotAvailable
 from qfieldcloud.core.models import Job
 from worker_wrapper.wrapper import (
     ApplyDeltaJobRun,
@@ -16,6 +17,15 @@ from worker_wrapper.wrapper import (
     ProcessProjectfileJobRun,
     cancel_orphaned_workers,
 )
+
+logger = logging.getLogger(__name__)
+
+# We will use advisory locks to ensure that only one worker is querying the database at a time.
+# The advisory lock ID must be the same across all workers, so they can wait each other.
+DEQUEUE_ADVISORY_LOCK_ID = 18_102_002
+
+# How long a worker waits for its turn to dequeue, before it gives up and tries again later.
+DEQUEUE_LOCK_TIMEOUT_MS = 10_000
 
 
 class GracefulKiller:
@@ -65,33 +75,58 @@ class Command(BaseCommand):
 
             queued_job = None
 
-            with transaction.atomic():
-                with connection.cursor() as cursor:
-                    cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            try:
+                with transaction.atomic():
+                    with connection.cursor() as cursor:
+                        cursor.execute(
+                            "SELECT set_config('lock_timeout', %s, true)",
+                            [f"{DEQUEUE_LOCK_TIMEOUT_MS}ms"],
+                        )
+                        # Only one worker at a time can pick a job, otherwise two workers might
+                        # pick jobs of the same project. Released at the end of the transaction.
+                        # NOTE the isolation level must remain `READ COMMITTED` (the default), so
+                        # the query below sees what the other workers committed during the wait.
+                        cursor.execute(
+                            "SELECT pg_advisory_xact_lock(%s)",
+                            [DEQUEUE_ADVISORY_LOCK_ID],
+                        )
 
-                busy_projects_ids_qs = Job.objects.filter(
-                    status__in=[
-                        Job.Status.QUEUED,
-                        Job.Status.STARTED,
-                    ]
-                ).values("project_id")
+                    busy_projects_ids_qs = Job.objects.filter(
+                        status__in=[
+                            Job.Status.QUEUED,
+                            Job.Status.STARTED,
+                        ]
+                    ).values("project_id")
 
-                # select all the pending jobs, that their project has no other active job
-                jobs_qs = (
-                    Job.objects.select_for_update(skip_locked=True)
-                    .filter(status=Job.Status.PENDING)
-                    .exclude(project_id__in=busy_projects_ids_qs)
-                    .order_by("created_at")
+                    # select all the pending jobs, that their project has no other active job
+                    jobs_qs = (
+                        Job.objects.select_for_update(skip_locked=True)
+                        .filter(status=Job.Status.PENDING)
+                        .exclude(project_id__in=busy_projects_ids_qs)
+                        .order_by("created_at")
+                    )
+
+                    # each `worker_wrapper` or `dequeue.py` script can handle only one job and we handle the oldest
+                    queued_job = jobs_qs.first()
+
+                    # there might be no jobs in the queue
+                    if queued_job:
+                        logger.info(f"Dequeued job {queued_job.id}, run!")
+
+                        queued_job.status = Job.Status.QUEUED
+                        queued_job.save(update_fields=["status"])
+            except OperationalError as err:
+                # Any other that `LockNotAvailable` must be rethrown.
+                if not isinstance(err.__cause__, LockNotAvailable):
+                    raise
+
+                # So we cannot acquire lock in sensible time, so we cleanup the current queued_job and try again.
+                queued_job = None
+
+                logger.warning(
+                    "Timed out waiting for another worker to dequeue, will try again.",
+                    exc_info=err,
                 )
-
-                # each `worker_wrapper` or `dequeue.py` script can handle only one job and we handle the oldest
-                queued_job = jobs_qs.first()
-
-                # there might be no jobs in the queue
-                if queued_job:
-                    logging.info(f"Dequeued job {queued_job.id}, run!")
-                    queued_job.status = Job.Status.QUEUED
-                    queued_job.save(update_fields=["status"])
 
             if queued_job:
                 self._run(queued_job)
