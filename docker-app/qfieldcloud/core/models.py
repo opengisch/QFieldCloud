@@ -1394,7 +1394,7 @@ class Job(models.Model):
     )
     type = models.CharField(max_length=32, choices=Type.choices)
     status = models.CharField(
-        max_length=32, choices=Status.choices, default=Status.PENDING, db_index=True
+        max_length=32, choices=Status.choices, default=Status.PENDING
     )
     output = models.TextField(null=True)
     feedback = JSONField(null=True)
@@ -1421,9 +1421,18 @@ class Job(models.Model):
     docker_started_at = models.DateTimeField(blank=True, null=True, editable=False)
     docker_finished_at = models.DateTimeField(blank=True, null=True, editable=False)
     # the docker container ID of the QGIS worker that was executing the job
-    container_id = models.CharField(
-        max_length=64, default="", blank=True, db_index=True
-    )
+    container_id = models.CharField(max_length=64, default="", blank=True)
+
+    class Meta:
+        # NOTE `db_index=True` on a `CharField` creates an additional `_like` index, which is
+        # useful only for prefix searches. We don't do such searches on these columns.
+        # The names are the ones Django generated back when the fields had `db_index=True`.
+        indexes = [
+            models.Index(fields=["status"], name="core_job_status_ce8f16d2"),
+            models.Index(
+                fields=["container_id"], name="core_job_container_id_02ae8de4"
+            ),
+        ]
 
     @property
     def short_id(self) -> str:
