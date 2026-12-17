@@ -31,6 +31,7 @@ class ProtectedTagName(models.TextChoices):
     """
 
     ARCHIVED = "Archived", _("Archived")
+    """When a project has the tag, it is hidden by default from the list of projects."""
 
 
 class QgsLayerType(models.IntegerChoices):

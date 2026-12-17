@@ -337,14 +337,17 @@ class ProjectQueryset(models.QuerySet):
         # Return only once per project, even if it has several matching tags.
         return self.filter(pk__in=tagged_project_ids_qs)
 
-    def exclude_archived(self) -> ProjectQueryset:
-        """Remove the projects that have the `archived` public tag."""
-        archived_project_ids = Project.tags.through.objects.filter(
+    def archived(self, is_archived: bool = True) -> ProjectQueryset:
+        """Keep the projects with the `Archived` public tag, or without it with `is_archived=False`."""
+        archived_project_ids_qs = Project.tags.through.objects.filter(
             tag__owner__isnull=True,
             tag__name=ProtectedTagName.ARCHIVED,
         ).values("project_id")
 
-        return self.exclude(pk__in=archived_project_ids)
+        if is_archived:
+            return self.filter(pk__in=archived_project_ids_qs)
+
+        return self.exclude(pk__in=archived_project_ids_qs)
 
     def slim(self) -> ProjectQueryset:
         """A minimal fetch of projects with only a few pre-loaded fields.

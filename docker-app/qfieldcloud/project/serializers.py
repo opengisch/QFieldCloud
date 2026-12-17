@@ -12,6 +12,7 @@ from qfieldcloud.core.models import (
     Team,
     User,
 )
+from qfieldcloud.project.filters import IncludeArchivedChoices
 from qfieldcloud.project.models import (
     SHARED_DATASETS_PROJECT_NAME,
     TAG_NAME_MAX_LENGTH,
@@ -36,6 +37,17 @@ class UserTagsRequestSerializer(serializers.Serializer):
         allow_blank=True,
         max_length=TAG_NAME_MAX_LENGTH,
         help_text="Only return the tag names starting with this text.",
+    )
+
+
+class PublicProjectsRequestSerializer(serializers.Serializer):
+    include_archived = serializers.ChoiceField(
+        choices=IncludeArchivedChoices.choices,
+        required=False,
+        allow_blank=True,
+        help_text=(
+            "Send 0 to hide the archived projects. Without it, or with 1, they are included."
+        ),
     )
 
 
