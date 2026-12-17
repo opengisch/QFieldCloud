@@ -14,6 +14,11 @@ class IncludePublicChoices(models.IntegerChoices):
     INCLUDE = 1, "Include"
 
 
+class IncludeArchivedChoices(models.IntegerChoices):
+    EXCLUDE = 0, "Exclude"
+    INCLUDE = 1, "Include"
+
+
 class TagsMatchChoices(models.TextChoices):
     ALL = "all", "All of the tags"
     ANY = "any", "Any of the tags"
@@ -65,12 +70,30 @@ class ProjectFilterSet(django_filters.FilterSet):
         # The real filtering happens in `filter_tags()`, and nothing happens here.
         method="filter_noop",
     )
+    include_archived = django_filters.ChoiceFilter(
+        label="Include archived projects. Without it, they are included; send 0 to hide them.",
+        choices=IncludeArchivedChoices.choices,
+        method="filter_include_archived",
+    )
 
     def filter_include_public(
         self, queryset: models.QuerySet[Project], name: str, value: str
     ) -> models.QuerySet[Project]:
         if value != "1":
             queryset = queryset.exclude(user_role_origin=ProjectRoleOrigins.PUBLIC)
+
+        return queryset
+
+    def filter_include_archived(
+        self, queryset: models.QuerySet[Project], name: str, value: str
+    ) -> models.QuerySet[Project]:
+        """Hide the archived projects only when the client sends `include_archived=0`.
+
+        Without the parameter every project is returned, so clients that don't know
+        about archiving still get all their projects.
+        """
+        if value == str(IncludeArchivedChoices.EXCLUDE):
+            return queryset.exclude_archived()  # type: ignore[attr-defined]
 
         return queryset
 
@@ -97,8 +120,7 @@ class ProjectFilterSet(django_filters.FilterSet):
     ) -> models.QuerySet[Project]:
         """Do nothing and return the projects as they are.
 
-        Used by `tags_match`, which doesn't filter projects by itself. It only tells
-        `filter_tags()` whether to match all or any of the tags.
+        Used by `tags_match`, which only checks its value. `filter_tags()` reads it.
         """
         return queryset
 
@@ -124,4 +146,5 @@ class ProjectFilterSet(django_filters.FilterSet):
             "exclude_project_type",
             "tags",
             "tags_match",
+            "include_archived",
         ]

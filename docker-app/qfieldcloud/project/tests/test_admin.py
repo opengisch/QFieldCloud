@@ -110,5 +110,26 @@ class QfcTestCase(QfcContentFixtureMixin, TransactionTestCase):
 
         self.assertEqual(resp.status_code, 302)
         self.assertEqual(
-            list(Tag.objects.values_list("name", flat=True)), ["Field Survey"]
+            Tag.objects.get(name__iexact="field survey").name, "Field Survey"
         )
+
+    def test_tag_admin_refuses_to_rename_or_delete_the_archived_tag(self):
+        archived_tag = Tag.objects.get_or_create(owner=None, name="Archived")[0]
+        self.client.force_login(self.superuser)
+
+        with self.subTest("Test the change view shows the archived tag read-only"):
+            resp = self.client.get(
+                reverse("admin:project_tag_change", args=[archived_tag.pk])
+            )
+
+            self.assertEqual(resp.status_code, 200)
+            self.assertFalse(resp.context["has_change_permission"])
+
+        with self.subTest("Test the admin refuses to delete the archived tag"):
+            resp = self.client.post(
+                reverse("admin:project_tag_delete", args=[archived_tag.pk]),
+                {"post": "yes"},
+            )
+
+            self.assertEqual(resp.status_code, 403)
+            self.assertTrue(Tag.objects.filter(pk=archived_tag.pk).exists())
