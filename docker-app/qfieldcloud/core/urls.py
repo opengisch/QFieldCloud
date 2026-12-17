@@ -15,6 +15,7 @@ from qfieldcloud.core.views import (
 from qfieldcloud.core.views.accounts_views import resend_confirmation_email
 from qfieldcloud.filestorage.urls import urlpatterns as filestorage_urlpatterns
 from qfieldcloud.project.urls import urlpatterns as project_urlpatterns
+from qfieldcloud.project.views import ListUserTagsView
 from qfieldcloud.subscription.urls import urlpatterns as subscription_urlpatterns
 
 router = DefaultRouter()
@@ -38,6 +39,11 @@ urlpatterns = [
     path(
         "users/<str:username>/organizations/",
         users_views.ListUserOrganizationsView.as_view(),
+    ),
+    path(
+        "users/<str:username>/tags/",
+        ListUserTagsView.as_view(),
+        name="account-tags",
     ),
     path("users/<str:username>/", users_views.RetrieveUpdateUserView.as_view()),
     path(

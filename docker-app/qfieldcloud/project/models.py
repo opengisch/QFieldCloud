@@ -19,7 +19,16 @@ from django.core.validators import (
     RegexValidator,
 )
 from django.db import transaction
-from django.db.models import Case, Exists, F, OuterRef, Prefetch, Q, When
+from django.db.models import (
+    Case,
+    Exists,
+    F,
+    OuterRef,
+    Prefetch,
+    Q,
+    Subquery,
+    When,
+)
 from django.db.models import Value as V
 from django.db.models.aggregates import Count, Sum
 from django.db.models.functions import MD5, Upper
@@ -90,7 +99,7 @@ class TagQuerySet(models.QuerySet):
         """Tags owned by a Person or an Organization (private tags)."""
         return self.filter(owner__isnull=False)
 
-    def available_for(self, owner_id: int) -> TagQuerySet:
+    def available_for(self, owner_id: int | Subquery) -> TagQuerySet:
         """The tags a project may use, includes the system tags and the owner's own(private) tags."""
         return self.filter(Q(owner__isnull=True) | Q(owner_id=owner_id))
 
@@ -282,7 +291,8 @@ class ProjectQueryset(models.QuerySet):
                 Prefetch(
                     "qgis_project__layers",
                     queryset=QgisLayer.objects.order_by("ordering"),
-                )
+                ),
+                "tags",
             )
             .annotate(
                 unfinished_jobs_count=Count(
