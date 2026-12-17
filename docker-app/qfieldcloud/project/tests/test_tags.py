@@ -231,7 +231,7 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
 
             self.assertEqual(
                 list(Tag.objects.values_list("name", flat=True)),
-                ["approved", "bulk_only", "shared"],
+                ["approved", "Archived", "bulk_only", "shared"],
             )
 
         with self.subTest(
@@ -240,7 +240,8 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
             Project.objects.filter(pk=p3.pk).delete()
 
             self.assertEqual(
-                list(Tag.objects.values_list("name", flat=True)), ["approved", "shared"]
+                list(Tag.objects.values_list("name", flat=True)),
+                ["approved", "Archived", "shared"],
             )
 
     def test_filter_by_tags(self):
@@ -494,7 +495,12 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
             self.assertEqual(response.status_code, status.HTTP_200_OK)
             self.assertEqual(
                 response.json(),
-                [{"name": "2026"}, {"name": "approved"}, {"name": "Survey"}],
+                [
+                    {"name": "2026"},
+                    {"name": "approved"},
+                    {"name": "Archived"},
+                    {"name": "Survey"},
+                ],
             )
 
         with self.subTest("Test `q` matches the start of the names, ignoring case"):
@@ -531,7 +537,8 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
 
             self.assertEqual(response.status_code, status.HTTP_200_OK)
             self.assertEqual(
-                response.json(), [{"name": "approved"}, {"name": "org_tag"}]
+                response.json(),
+                [{"name": "approved"}, {"name": "Archived"}, {"name": "org_tag"}],
             )
 
         with self.subTest("Test an organization creator lists the tags"):
@@ -540,7 +547,8 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
 
             self.assertEqual(response.status_code, status.HTTP_200_OK)
             self.assertEqual(
-                response.json(), [{"name": "approved"}, {"name": "org_tag"}]
+                response.json(),
+                [{"name": "approved"}, {"name": "Archived"}, {"name": "org_tag"}],
             )
 
         with self.subTest("Test a plain organization member can't list the tags"):
@@ -557,7 +565,8 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
 
             self.assertEqual(response.status_code, status.HTTP_200_OK)
             self.assertEqual(
-                response.json(), [{"name": "approved"}, {"name": "org_tag"}]
+                response.json(),
+                [{"name": "approved"}, {"name": "Archived"}, {"name": "org_tag"}],
             )
 
         with self.subTest(
@@ -581,7 +590,7 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
             self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
         with self.subTest("Test the API returns at most 20 names"):
-            # 25 tags from `tag00` to `tag24`, on top of the 3 tags above.
+            # 25 tags from `tag00` to `tag24`, on top of the 3 tags above and `archived`.
             for number in range(25):
                 Tag.objects.create(owner=self.u1, name=f"tag{number:02}")
 
@@ -595,11 +604,11 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
                 [
                     {"name": "2026"},
                     {"name": "approved"},
+                    {"name": "Archived"},
                     {"name": "Survey"},
-                    {"name": "tag00"},
                 ],
             )
-            self.assertEqual(response.json()[-1], {"name": "tag16"})
+            self.assertEqual(response.json()[-1], {"name": "tag15"})
 
     def test_api_returns_every_tag_to_everyone_who_sees_the_project(self):
         project = ProjectFactory(name="p2", owner=self.u1, is_public=True)
@@ -682,4 +691,108 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
         ):
             self.assertEqual(
                 get_project_names(self.token2, ["survey", "missing"], "all"), []
+            )
+
+    def test_api_project_lists_hide_archived_projects_only_when_asked(self):
+        # `p3` is public.
+        p2 = ProjectFactory(name="p2", owner=self.u1)
+        p3 = ProjectFactory(name="p3", owner=self.u1, is_public=True)
+        set_project_tags(self.p1, ["archived", "survey"])
+        set_project_tags(p2, ["survey"])
+        set_project_tags(p3, ["archived"])
+
+        def get_project_names(
+            token: AuthToken, url: str, query_params: dict
+        ) -> list[str]:
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + token.key)
+            response = self.client.get(url, query_params)
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            names = []
+
+            for item in response.json():
+                names.append(item["name"])
+
+            return names
+
+        list_url = "/api/v1/projects/"
+        public_list_url = "/api/v1/projects/public/"
+
+        with self.subTest(
+            "Test the project list includes archived projects without `include_archived`"
+        ):
+            self.assertEqual(
+                get_project_names(self.token1, list_url, {}), ["p1", "p2", "p3"]
+            )
+
+        with self.subTest("Test `include_archived=0` hides the archived projects"):
+            self.assertEqual(
+                get_project_names(self.token1, list_url, {"include_archived": 0}),
+                ["p2"],
+            )
+
+        with self.subTest("Test `include_archived=1` includes the archived projects"):
+            self.assertEqual(
+                get_project_names(self.token1, list_url, {"include_archived": 1}),
+                ["p1", "p2", "p3"],
+            )
+
+        with self.subTest(
+            "Test filtering by the archived tag returns the archived projects"
+        ):
+            self.assertEqual(
+                get_project_names(self.token1, list_url, {"tags": ["  ARCHIVED "]}),
+                ["p1", "p3"],
+            )
+
+        with self.subTest(
+            "Test filtering by the archived tag or another tag with `tags_match=any` returns the projects with either"
+        ):
+            self.assertEqual(
+                get_project_names(
+                    self.token1,
+                    list_url,
+                    {"tags": ["archived", "survey"], "tags_match": "any"},
+                ),
+                ["p1", "p2", "p3"],
+            )
+
+        with self.subTest(
+            "Test `include_archived=0` hides the archived projects even when filtering by the archived tag"
+        ):
+            self.assertEqual(
+                get_project_names(
+                    self.token1,
+                    list_url,
+                    {"tags": ["archived"], "include_archived": 0},
+                ),
+                [],
+            )
+
+        with self.subTest(
+            "Test the API rejects an `include_archived` other than 0 or 1"
+        ):
+            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
+            response = self.client.get(list_url, {"include_archived": 2})
+
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+            response = self.client.get(public_list_url, {"include_archived": 2})
+
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        with self.subTest(
+            "Test the public project list includes archived projects without `include_archived`"
+        ):
+            self.assertEqual(
+                get_project_names(self.token2, public_list_url, {}), ["p3"]
+            )
+
+        with self.subTest(
+            "Test the public project list hides archived projects with `include_archived=0`"
+        ):
+            self.assertEqual(
+                get_project_names(
+                    self.token2, public_list_url, {"include_archived": 0}
+                ),
+                [],
             )
