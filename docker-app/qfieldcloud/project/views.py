@@ -414,14 +414,7 @@ class PublicProjectsListView(generics.ListAPIView):
 
 class ListUserTagsViewPermissions(permissions.BasePermission):
     def has_permission(self, request, view) -> bool:
-        project_id = view.validated_query.get("project_id")
-        project = None
-
-        if project_id is not None:
-            # The project must belong to the account in the URL, otherwise return 404.
-            project = get_object_or_404(Project, pk=project_id, owner=view.account)
-
-        return permissions_utils.can_read_tags(request.user, view.account, project)
+        return permissions_utils.can_read_tags(request.user, view.account)
 
 
 @extend_schema_view(

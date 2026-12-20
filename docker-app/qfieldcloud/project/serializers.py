@@ -37,15 +37,6 @@ class UserTagsRequestSerializer(serializers.Serializer):
         max_length=TAG_NAME_MAX_LENGTH,
         help_text="Only return the tag names starting with this text.",
     )
-    project_id = serializers.UUIDField(
-        required=False,
-        help_text=(
-            "Include project ID when editing an existing project. With project ID, users who can edit "
-            "that project can see the account's tags. Without project ID, only users who can "
-            "create projects on the account's behalf can. The account can be a user "
-            "or an organization."
-        ),
-    )
 
 
 @extend_schema_serializer(deprecate_fields=["is_shared_datasets_project"])

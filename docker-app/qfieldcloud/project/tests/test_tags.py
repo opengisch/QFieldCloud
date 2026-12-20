@@ -1,5 +1,4 @@
 import logging
-from uuid import uuid4
 
 from constance.test import override_config
 from django.core.exceptions import ValidationError
@@ -393,13 +392,6 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
             member=self.u3,
             role=OrganizationMember.Roles.MEMBER,
         )
-        p2 = ProjectFactory(name="p2", owner=self.o1)
-        set_subscription(self.o1, max_premium_collaborators_per_private_project=-1)
-        ProjectCollaborator.objects.create(
-            project=p2,
-            collaborator=self.u3,
-            role=ProjectCollaboratorRole.ADMIN,
-        )
         Tag.objects.create(owner=self.u1, name="Survey")
         Tag.objects.create(owner=self.u1, name="2026")
         Tag.objects.create(owner=self.u2, name="someone_elses")
@@ -463,36 +455,14 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
                 response.json(), [{"name": "approved"}, {"name": "org_tag"}]
             )
 
-        with self.subTest("Test a plain organization member can't list the tags"):
+        with self.subTest("Test a plain organization member lists the tags"):
             self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token3.key)
             response = self.client.get(org_url)
-
-            self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-
-        with self.subTest(
-            "Test a project admin lists the tags with the project's `project_id`"
-        ):
-            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token3.key)
-            response = self.client.get(org_url, {"project_id": p2.id})
 
             self.assertEqual(response.status_code, status.HTTP_200_OK)
             self.assertEqual(
                 response.json(), [{"name": "approved"}, {"name": "org_tag"}]
             )
-
-        with self.subTest(
-            "Test the API returns 404 for a `project_id` of another account"
-        ):
-            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-            response = self.client.get(org_url, {"project_id": self.p1.id})
-
-            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
-
-        with self.subTest("Test the API returns 404 for an unknown `project_id`"):
-            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
-            response = self.client.get(org_url, {"project_id": uuid4()})
-
-            self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
         with self.subTest("Test the API returns 404 for an unknown account"):
             self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)

@@ -389,18 +389,12 @@ def can_read_public_projects(user: QfcUser) -> bool:
     return user.is_authenticated
 
 
-def can_read_tags(
-    user: QfcUser, account: QfcUser, project: Project | None = None
-) -> bool:
-    """Return True if the `user` can see the tags the `account`'s projects can use.
+def can_read_tags(user: QfcUser, account: QfcUser) -> bool:
+    """Return `True` if the `user` can see a list of all tags for the given `account`."""
+    if user_eq(user, account):
+        return True
 
-    Without a `project`, the tags are for creating a project on the `account`.
-    With a `project`, they are for editing that project.
-    """
-    if project is None:
-        return can_create_project(user, account)
-
-    return can_update_project(user, project)
+    return user_has_organization_roles(user, account, OrganizationMember.ALL_ROLES)
 
 
 def can_read_files(user: QfcUser, project: Project) -> bool:
