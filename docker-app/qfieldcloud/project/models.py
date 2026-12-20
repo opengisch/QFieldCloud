@@ -1374,31 +1374,6 @@ class Project(models.Model):
                 ).format(self.direct_collaborators.count(), plan_limit)
             )
 
-    def detach_private_tags(self) -> None:
-        """Remove the private tags from the project and delete the rest of the tags that no other project uses.
-
-        Public tags stay on the project.
-        """
-        private_tag_ids = set(self.tags.private().values_list("pk", flat=True))  # type: ignore[attr-defined]
-
-        self.tags.remove(*private_tag_ids)
-        Tag.objects.prune_unused(private_tag_ids)  # type: ignore[attr-defined]
-
-    def move_private_tags_to_owner(self) -> None:
-        """Move the project's private tags to the pool of its current owner.
-
-        The project keeps the same tag names. The private tags are detached first,
-        which deletes the old owner's tags that no other project uses. Then
-        `set_project_tags()` finds or creates each name in the new owner's pool.
-        Public tags stay.
-        """
-        from qfieldcloud.project.utils.tags_utils import set_project_tags
-
-        tag_names = list(self.tags.values_list("name", flat=True))
-
-        self.detach_private_tags()
-        set_project_tags(self, tag_names)
-
     def save(self, recompute_storage=False, *args, **kwargs):
         self.clean()
         logger.debug(f"Saving project {self}...")
@@ -1445,7 +1420,12 @@ class Project(models.Model):
             super().save(*args, **kwargs)
 
             if is_owner_changed:
-                self.move_private_tags_to_owner()
+                from qfieldcloud.project.utils.tags_utils import set_project_tags
+
+                # Setting the same names again resolves them in the new owner's pool
+                # and deletes the old owner's tags that no other project uses.
+                tag_names = list(self.tags.values_list("name", flat=True))
+                set_project_tags(self, tag_names)
 
     def get_file(self, filename: str) -> File:
         return self.project_files.get_by_name(filename)  # type: ignore
