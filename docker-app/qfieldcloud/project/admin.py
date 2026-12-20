@@ -4,7 +4,7 @@ from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.core.files.storage import storages
-from django.db.models import Count, F, QuerySet
+from django.db.models import F, Func, OuterRef, QuerySet, Subquery
 from django.forms import fields, widgets
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
@@ -805,9 +805,20 @@ class TagAdmin(QFieldCloudModelAdmin):
     list_select_related = ("owner",)
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Tag]:
-        return super().get_queryset(request).annotate(projects_count=Count("projects"))
+        # Projects are counted only for the tags on the page
+        projects_count_qs = (
+            Project.tags.through.objects.filter(tag_id=OuterRef("pk"))
+            .annotate(count=Func(F("pk"), function="COUNT"))
+            .values("count")
+        )
 
-    @display(description=_("Projects"), ordering="projects_count")
+        return (
+            super()
+            .get_queryset(request)
+            .annotate(projects_count=Subquery(projects_count_qs))
+        )
+
+    @display(description=_("Projects"))
     def projects_count(self, instance: Tag) -> int:
         return instance.projects_count  # type: ignore[attr-defined]
 
