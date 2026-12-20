@@ -98,7 +98,7 @@ class QfcTestCase(QfcContentFixtureMixin, TransactionTestCase):
                 f"{reverse('admin:core_faultydeltafile_changelist')}?q={self.p1.pk}",
             )
 
-    def test_tag_admin_add_view(self):
+    def test_project_tag_admin_add_view(self):
         self.client.force_login(self.superuser)
         resp = self.client.post(
             reverse("admin:project_tag_add"),

@@ -181,7 +181,9 @@ class Tag(models.Model):
         return self.owner_id is None
 
     def clean(self) -> None:
-        """Validate a tag added by hand, e.g. through the admin.
+        """Validate a tag when a form is used to create or edit it.
+
+        Tags created through `set_project_tags()` skip this validation.
 
         A public tag with the same name as another public tag is rejected by the
         `project_tag_public_name_uniq` constraint.
@@ -193,11 +195,11 @@ class Tag(models.Model):
         if self.is_public:
             return
 
-        public_tags_with_same_name = Tag.objects.public().filter(  # type: ignore[attr-defined]
+        public_tags_with_same_name_qs = Tag.objects.public().filter(  # type: ignore[attr-defined]
             name__iexact=self.name
         )
 
-        if public_tags_with_same_name.exists():
+        if public_tags_with_same_name_qs.exists():
             raise ValidationError(
                 _("The name `{}` is reserved for a public tag.").format(self.name),
                 code="public_tag_name_reserved",

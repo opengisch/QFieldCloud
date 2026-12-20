@@ -132,7 +132,7 @@ def check_tag_limit(tags: list[str]) -> None:
         raise TagLimitExceededError(f"A project can have at most {limit} tags.")
 
 
-def validate_tag_names(raw_names: Iterable[str]) -> list[str]:
+def validate_and_clean_tag_names(raw_names: Iterable[str]) -> list[str]:
     """Return the cleaned tag names for a form, see `clean_tag_names()`.
 
     Raises:

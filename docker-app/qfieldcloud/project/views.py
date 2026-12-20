@@ -445,10 +445,10 @@ class ListUserTagsView(generics.ListAPIView):
         return request_serializer.validated_data
 
     def get_queryset(self) -> QuerySet[Tag]:
-        tags = Tag.objects.available_for(self.account.pk)
+        tags_qs = Tag.objects.available_for(self.account.pk)
         query = self.validated_query["q"]
 
         if query:
-            tags = tags.filter(name__istartswith=query)
+            tags_qs = tags_qs.filter(name__istartswith=query)
 
-        return tags.only("name")[: settings.AVAILABLE_TAGS_LIMIT]
+        return tags_qs.only("name")[: settings.AVAILABLE_TAGS_LIMIT]

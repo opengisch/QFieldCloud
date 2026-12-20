@@ -50,7 +50,7 @@ from qfieldcloud.project.models import (
 )
 from qfieldcloud.project.utils.tags_utils import (
     set_project_tags,
-    validate_tag_names,
+    validate_and_clean_tag_names,
 )
 from qfieldcloud.project.widgets import TagsWidget
 
@@ -489,23 +489,30 @@ class ProjectForm(QfcBaseModelForm):
         return value
 
     def _init_tag_names_field(self) -> None:
-        """Select the project's tags and offer the tags the project can use.
+        """Set the list of tags as available choices in the project create/edit form in the admin.
 
-        If the project is new, it is only offered the public tags.
+        When creating a new project in the admin, we don't know who is going to be the owner,
+        therefore we can only offer the public tags as choices. For already created projects the
+        choices include all the tags for the account.
         """
         tag_names_field = cast("forms.MultipleChoiceField", self.fields["tag_names"])
 
-        if self.instance.pk:
-            available_tags = Tag.objects.available_for(self.instance.owner_id)
-            self.initial["tag_names"] = list(
-                self.instance.tags.values_list("name", flat=True)
-            )
+        # Newly created projects don't have an owner yet, so we can only suggest the public tags.
+        # TODO @suricactus: potential performance issue once we have very long lists of available tags,
+        # consider dynamically loading the tag list.
+        if self.instance.owner_id:
+            available_tags_qs = Tag.objects.available_for(self.instance.owner_id)
         else:
-            available_tags = Tag.objects.public()
+            available_tags_qs = Tag.objects.public()
+
+        # `tag_names` is not a model field, so the `ModelForm` doesn't fill it from the instance.
+        self.initial["tag_names"] = list(
+            self.instance.tags.values_list("name", flat=True)
+        )
 
         choices = {}
 
-        for name in available_tags.values_list("name", flat=True):
+        for name in available_tags_qs.values_list("name", flat=True):
             choices[name] = name
 
         # New tags typed in the select aren't available tags yet. Adding them makes them
@@ -516,7 +523,7 @@ class ProjectForm(QfcBaseModelForm):
         tag_names_field.choices = choices
 
     def clean_tag_names(self) -> list[str]:
-        return validate_tag_names(self.cleaned_data["tag_names"])
+        return validate_and_clean_tag_names(self.cleaned_data["tag_names"])
 
     def clean(self):
         cleaned_data = super().clean()
