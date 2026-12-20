@@ -15,7 +15,6 @@ from unfold.decorators import action, display
 from unfold.sections import TableSection
 from unfold.widgets import (
     SELECT_CLASSES,
-    UnfoldAdminSelect2Widget,
     UnfoldAdminSelectWidget,
 )
 
@@ -53,10 +52,7 @@ from qfieldcloud.project.utils.tags_utils import (
     set_project_tags,
     validate_tag_names,
 )
-
-
-class TagNamesWidget(UnfoldAdminSelect2Widget, forms.SelectMultiple):
-    """Unfold's `select2` with multi-select support."""
+from qfieldcloud.project.widgets import TagsWidget
 
 
 class ProjectFilesWidget(widgets.Input):
@@ -443,8 +439,7 @@ class ProjectForm(QfcBaseModelForm):
     tag_names = forms.MultipleChoiceField(
         label=_("Tags"),
         required=False,
-        # `data-tags` lets select2 add names that aren't in the options.
-        widget=TagNamesWidget(attrs={"data-tags": "true"}),
+        widget=TagsWidget,
         help_text=_("Select a tag or type a new one."),
     )
 

@@ -26,3 +26,10 @@ class TagField(models.ManyToManyField):
             kwargs["blank"] = False
 
         return name, path, args, kwargs
+
+    def formfield(self, **kwargs):
+        from qfieldcloud.project.widgets import TagsWidget
+
+        kwargs.setdefault("widget", TagsWidget)
+
+        return super().formfield(**kwargs)
