@@ -145,6 +145,14 @@ class Tag(models.Model):
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        related_name="created_tags",
+        null=True,
+        blank=True,
+        help_text=_("The user who created this tag."),
+    )
 
     # The Person or Organization id that owns the tag, `None` for a public tag.
     owner_id: int | None
