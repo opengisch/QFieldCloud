@@ -242,6 +242,18 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
                 list(Tag.objects.values_list("name", flat=True)), ["approved", "shared"]
             )
 
+        with self.subTest(
+            "Test deleting two projects that share a private tag in one `delete()` deletes the tag"
+        ):
+            p4 = ProjectFactory(name="p4", owner=self.u1)
+            set_project_tags(p4, ["shared"])
+
+            Project.objects.filter(pk__in=[p2.pk, p4.pk]).delete()
+
+            self.assertEqual(
+                list(Tag.objects.values_list("name", flat=True)), ["approved"]
+            )
+
     def test_api_sets_and_returns_tags(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
