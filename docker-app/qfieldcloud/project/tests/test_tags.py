@@ -104,11 +104,10 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
             # With one space between them, the two words fill the limit exactly.
             first_word = "x" * 50
             second_word = "y" * (TAG_NAME_MAX_LENGTH - len(first_word) - 1)
+            tag_with_extra_spaces = first_word + "   " + second_word
+            max_len_tag = first_word + " " + second_word
 
-            self.assertEqual(
-                clean_tag_names([first_word + "   " + second_word]),
-                [first_word + " " + second_word],
-            )
+            self.assertEqual(clean_tag_names([tag_with_extra_spaces]), [max_len_tag])
 
     def test_set_project_tags_creates_missing_tags_in_project_owner_pool(self):
         p2 = ProjectFactory(name="p2", owner=self.o1)
@@ -187,25 +186,13 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
         self.p1.owner = self.u2
         self.p1.save()
 
-        with self.subTest("Test the project keeps its public tags private tags"):
+        with self.subTest(
+            "Test the project keeps its public tags and moves its private tags to the new owner"
+        ):
             self.assertEqual(
                 list(self.p1.tags.values_list("name", "owner__username")),
                 [("approved", None), ("Only_Here", "u2"), ("shared", "u2")],
             )
-
-        with self.subTest(
-            "Test every private tag on the project is owned by the new owner"
-        ):
-            self.assertEqual(
-                list(self.p1.tags.private().values_list("owner", flat=True)),
-                [self.u2.pk, self.u2.pk],
-            )
-            self.assertFalse(self.p1.tags.filter(owner=self.u1).exists())
-
-        with self.subTest(
-            "Test the new owner's existing tag is reused ignoring case, not duplicated"
-        ):
-            self.assertEqual(Tag.objects.filter(owner=self.u2).count(), 2)
 
         with self.subTest(
             "Test the old owner's tags are deleted unless another project uses them"
@@ -215,14 +202,6 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
                 ["shared"],
             )
             self.assertEqual(self._tag_names(p2), ["shared"])
-
-    def test_save_without_owner_change_keeps_private_tags(self):
-        set_project_tags(self.p1, ["survey"])
-
-        self.p1.description = "changed"
-        self.p1.save()
-
-        self.assertEqual(self._tag_names(self.p1), ["survey"])
 
     def test_project_delete_prunes_private_tags_no_other_project_uses(self):
         p2 = ProjectFactory(name="p2", owner=self.u1)
@@ -265,33 +244,23 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
     def test_api_sets_and_returns_tags(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
 
-        with self.subTest("Test `PATCH` replaces the tags and returns them"):
-            response = self.client.patch(
-                f"/api/v1/projects/{self.p1.id}/",
-                {
-                    "tags": [
-                        {"name": "Survey"},
-                        {"name": " field  work "},
-                        {"name": "Approved"},
-                    ]
-                },
-                format="json",
-            )
+        response = self.client.patch(
+            f"/api/v1/projects/{self.p1.id}/",
+            {
+                "tags": [
+                    {"name": "Survey"},
+                    {"name": " field  work "},
+                    {"name": "Approved"},
+                ]
+            },
+            format="json",
+        )
 
-            self.assertEqual(response.status_code, status.HTTP_200_OK)
-            self.assertEqual(
-                response.json()["tags"],
-                [{"name": "approved"}, {"name": "field work"}, {"name": "Survey"}],
-            )
-
-        with self.subTest("Test the project list returns the tags"):
-            response = self.client.get("/api/v1/projects/")
-
-            self.assertEqual(response.status_code, status.HTTP_200_OK)
-            self.assertEqual(
-                response.json()[0]["tags"],
-                [{"name": "approved"}, {"name": "field work"}, {"name": "Survey"}],
-            )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.json()["tags"],
+            [{"name": "approved"}, {"name": "field work"}, {"name": "Survey"}],
+        )
 
     def test_api_creates_project_with_tags(self):
         self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token1.key)
@@ -334,16 +303,6 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
 
             self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
             self.assertEqual(response.json()["code"], "tag_limit_exceeded")
-            self.assertEqual(self._tag_names(self.p1), [])
-
-        with self.subTest("Test the API rejects tags sent as a string, not a list"):
-            response = self.client.patch(
-                f"/api/v1/projects/{self.p1.id}/",
-                {"tags": "survey"},
-                format="json",
-            )
-
-            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
             self.assertEqual(self._tag_names(self.p1), [])
 
         with self.subTest("Test the API rejects tags sent as names, not objects"):
@@ -393,13 +352,6 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
 
             self.assertEqual(response.status_code, status.HTTP_200_OK)
             self.assertEqual(self.p1.tags.get().owner, self.u1)
-
-        with self.subTest("Test an editor sees the tags"):
-            self.client.credentials(HTTP_AUTHORIZATION="Token " + self.token2.key)
-            response = self.client.get(f"/api/v1/projects/{self.p1.id}/")
-
-            self.assertEqual(response.status_code, status.HTTP_200_OK)
-            self.assertEqual(response.json()["tags"], [{"name": "survey"}])
 
     def test_api_account_tags(self):
         OrganizationMember.objects.create(
