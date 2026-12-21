@@ -1,4 +1,4 @@
-boto3-stubs==1.44.23
+boto3-stubs==1.45.3
 boto3==1.44.23
 deprecated==3.0.1
 django-allauth[socialaccount]==65.23.1
