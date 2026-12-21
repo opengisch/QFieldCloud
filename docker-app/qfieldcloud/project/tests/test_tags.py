@@ -12,7 +12,7 @@ from qfieldcloud.core.models import OrganizationMember, ProjectCollaborator
 from qfieldcloud.core.tests.factories import PersonFactory, ProjectFactory
 from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 from qfieldcloud.core.tests.utils import set_subscription
-from qfieldcloud.project.enums import ProjectCollaboratorRole
+from qfieldcloud.project.enums import ProjectCollaboratorRole, TagKind
 from qfieldcloud.project.models import TAG_NAME_MAX_LENGTH, Project, Tag
 from qfieldcloud.project.utils.tags_utils import clean_tag_names, set_project_tags
 
@@ -54,6 +54,14 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
         ):
             with self.assertRaises(IntegrityError), transaction.atomic():
                 Tag.objects.create(owner=None, name="APPROVED")
+
+    def test_with_tag_kind_annotates_public_and_private_tags(self):
+        Tag.objects.create(owner=self.u1, name="Survey")
+
+        self.assertEqual(
+            list(Tag.objects.with_tag_kind().values_list("name", "kind")),  # type: ignore[attr-defined]
+            [("approved", TagKind.PUBLIC), ("Survey", TagKind.PRIVATE)],
+        )
 
     def test_tag_clean_accepts_public_tags_and_rejects_reserved_names(self):
         with self.subTest("Test clean accepts a tag without an owner"):

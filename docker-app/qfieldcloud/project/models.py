@@ -58,6 +58,7 @@ from qfieldcloud.project.enums import (
     QgsGeometryType,
     QgsLayerType,
     QtType,
+    TagKind,
 )
 from qfieldcloud.project.fields import TagField
 
@@ -102,6 +103,16 @@ class TagQuerySet(models.QuerySet):
     def available_for(self, owner_id: int | Subquery) -> TagQuerySet:
         """The tags a project may use, includes the public tags and the owner's own(private) tags."""
         return self.filter(Q(owner__isnull=True) | Q(owner_id=owner_id))
+
+    def with_tag_kind(self) -> TagQuerySet:
+        """Annotate each tag with its `kind`, a `TagKind` value."""
+        return self.annotate(
+            kind=Case(
+                When(owner__isnull=True, then=V(TagKind.PUBLIC)),
+                default=V(TagKind.PRIVATE),
+                output_field=models.CharField(),
+            )
+        )
 
     def unused(self) -> TagQuerySet:
         """Tags that no project is tagged with."""

@@ -38,7 +38,7 @@ from qfieldcloud.core.utils import get_file_storage_choices
 from qfieldcloud.core.utils2 import jobs
 from qfieldcloud.filestorage.backend import QfcS3Boto3Storage
 from qfieldcloud.filestorage.models import File
-from qfieldcloud.project.enums import LayerErrorCode
+from qfieldcloud.project.enums import LayerErrorCode, TagKind
 from qfieldcloud.project.models import (
     SHARED_DATASETS_PROJECT_NAME,
     Project,
@@ -748,35 +748,22 @@ class ProjectAdmin(QFieldCloudModelAdmin):
 
 
 class TagKindFilter(RadioFilter):
-    """Filter tags by kind: public tags, or private tags by owner type."""
+    """Filter tags by kind: public or private tags."""
 
     title = _("kind")
     parameter_name = "kind"
 
-    PUBLIC = "public"
-    PERSON = "person"
-    ORGANIZATION = "organization"
-
-    OWNER_TYPES = {
-        PERSON: User.Type.PERSON,
-        ORGANIZATION: User.Type.ORGANIZATION,
-    }
-
     def lookups(self, request, model_admin):
-        return [
-            (self.PUBLIC, _("Public")),
-            (self.PERSON, _("Person")),
-            (self.ORGANIZATION, _("Organization")),
-        ]
+        return TagKind.choices
 
     def queryset(self, request, queryset):
         value = self.value()
 
-        if value == self.PUBLIC:
+        if value == TagKind.PUBLIC:
             return queryset.public()
 
-        if value in self.OWNER_TYPES:
-            return queryset.filter(owner__type=self.OWNER_TYPES[value])
+        if value == TagKind.PRIVATE:
+            return queryset.private()
 
         return queryset
 
@@ -815,6 +802,7 @@ class TagAdmin(QFieldCloudModelAdmin):
         return (
             super()
             .get_queryset(request)
+            .with_tag_kind()
             .annotate(projects_count=Subquery(projects_count_qs))
         )
 
@@ -826,13 +814,12 @@ class TagAdmin(QFieldCloudModelAdmin):
     @display(
         description=_("Kind"),
         ordering=F("owner").asc(nulls_first=True),
-        label={TagKindFilter.PUBLIC: "info", "private": "default"},
+        label={TagKind.PUBLIC: "info", TagKind.PRIVATE: "default"},
     )
     def kind(self, instance: Tag) -> "tuple[str, StrOrPromise]":
-        if instance.is_public:
-            return TagKindFilter.PUBLIC, _("Public")
+        kind = TagKind(instance.kind)  # type: ignore[attr-defined]
 
-        return "private", _("Private")
+        return kind, kind.label
 
 
 qfc_admin_site.register(Project, ProjectAdmin)

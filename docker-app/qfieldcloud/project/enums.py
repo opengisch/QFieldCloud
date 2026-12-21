@@ -19,6 +19,11 @@ class ProjectRoleOrigins(models.TextChoices):
     PUBLIC = "public", _("Public")
 
 
+class TagKind(models.TextChoices):
+    PUBLIC = "public", _("Public")
+    PRIVATE = "private", _("Private")
+
+
 class QgsLayerType(models.IntegerChoices):
     """QGIS layer types, e.g. vector, raster etc.
 
