@@ -1,18 +1,25 @@
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.core.files.storage import storages
-from django.db.models import QuerySet
+from django.db.models import F, Func, OuterRef, QuerySet, Subquery
 from django.forms import fields, widgets
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 from django.utils.safestring import SafeText
 from django.utils.translation import gettext_lazy as _
-from unfold.decorators import action
+from unfold.contrib.filters.admin import RadioFilter
+from unfold.decorators import action, display
 from unfold.sections import TableSection
-from unfold.widgets import SELECT_CLASSES, UnfoldAdminSelectWidget
+from unfold.widgets import (
+    SELECT_CLASSES,
+    UnfoldAdminSelectWidget,
+)
+
+if TYPE_CHECKING:
+    from django_stubs_ext import StrOrPromise
 
 from qfieldcloud.core.admin import (
     QfcBaseModelForm,
@@ -31,7 +38,7 @@ from qfieldcloud.core.utils import get_file_storage_choices
 from qfieldcloud.core.utils2 import jobs
 from qfieldcloud.filestorage.backend import QfcS3Boto3Storage
 from qfieldcloud.filestorage.models import File
-from qfieldcloud.project.enums import LayerErrorCode
+from qfieldcloud.project.enums import LayerErrorCode, TagKind
 from qfieldcloud.project.models import (
     SHARED_DATASETS_PROJECT_NAME,
     Project,
@@ -39,7 +46,13 @@ from qfieldcloud.project.models import (
     QgisLayer,
     QgisLayerField,
     QgisProject,
+    Tag,
 )
+from qfieldcloud.project.utils.tags_utils import (
+    set_project_tags,
+    validate_and_clean_tag_names,
+)
+from qfieldcloud.project.widgets import TagsWidget
 
 
 class ProjectFilesWidget(widgets.Input):
@@ -423,6 +436,12 @@ class ProjectForm(QfcBaseModelForm):
     project_files = fields.CharField(
         disabled=True, required=False, widget=ProjectFilesWidget
     )
+    tag_names = forms.MultipleChoiceField(
+        label=_("Tags"),
+        required=False,
+        widget=TagsWidget,
+        help_text=_("Select a tag or type a new one."),
+    )
 
     class Meta:
         model = Project
@@ -430,6 +449,8 @@ class ProjectForm(QfcBaseModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+
+        self._init_tag_names_field()
 
         self.fields["file_storage"] = forms.ChoiceField(
             choices=get_file_storage_choices(),
@@ -466,6 +487,43 @@ class ProjectForm(QfcBaseModelForm):
             )
 
         return value
+
+    def _init_tag_names_field(self) -> None:
+        """Set the list of tags as available choices in the project create/edit form in the admin.
+
+        When creating a new project in the admin, we don't know who is going to be the owner,
+        therefore we can only offer the public tags as choices. For already created projects the
+        choices include all the tags for the account.
+        """
+        tag_names_field = cast("forms.MultipleChoiceField", self.fields["tag_names"])
+
+        # Newly created projects don't have an owner yet, so we can only suggest the public tags.
+        # TODO @suricactus: potential performance issue once we have very long lists of available tags,
+        # consider dynamically loading the tag list.
+        if self.instance.owner_id:
+            available_tags_qs = Tag.objects.available_for(self.instance.owner_id)
+        else:
+            available_tags_qs = Tag.objects.public()
+
+        # `tag_names` is not a model field, so the `ModelForm` doesn't fill it from the instance.
+        self.initial["tag_names"] = list(
+            self.instance.tags.values_list("name", flat=True)
+        )
+
+        choices = {}
+
+        for name in available_tags_qs.values_list("name", flat=True):
+            choices[name] = name
+
+        # New tags typed in the select aren't available tags yet. Adding them makes them
+        # valid choices, and keeps them selected when the form shows errors.
+        for name in self["tag_names"].data:
+            choices[name] = name
+
+        tag_names_field.choices = choices
+
+    def clean_tag_names(self) -> list[str]:
+        return validate_and_clean_tag_names(self.cleaned_data["tag_names"])
 
     def clean(self):
         cleaned_data = super().clean()
@@ -511,6 +569,7 @@ class ProjectAdmin(QFieldCloudModelAdmin):
         "project_type",
         "name",
         "description",
+        "tag_names",
         "is_public",
         "public_collaborator_role",
         "owner",
@@ -625,6 +684,12 @@ class ProjectAdmin(QFieldCloudModelAdmin):
 
         super().save_formset(request, form, formset, change)
 
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+
+        # Set the project tags after the project and its related objects are saved.
+        set_project_tags(form.instance, form.cleaned_data["tag_names"])
+
     def has_add_secret_permission(
         self, request: HttpRequest, object_id: str | None = None
     ) -> bool:
@@ -682,6 +747,82 @@ class ProjectAdmin(QFieldCloudModelAdmin):
         )
 
 
+class TagKindFilter(RadioFilter):
+    """Filter tags by kind: public or private tags."""
+
+    title = _("kind")
+    parameter_name = "kind"
+
+    def lookups(self, request, model_admin):
+        return TagKind.choices
+
+    def queryset(self, request, queryset):
+        value = self.value()
+
+        if value == TagKind.PUBLIC:
+            return queryset.public()
+
+        if value == TagKind.PRIVATE:
+            return queryset.private()
+
+        return queryset
+
+
+class TagAdmin(QFieldCloudModelAdmin):
+    list_display = (
+        "name",
+        "kind",
+        "owner",
+        "projects_count",
+        "created_at",
+    )
+    list_filter = (TagKindFilter,)
+    list_filter_submit = True
+    search_fields = (
+        "name__icontains",
+        "owner__username__iexact",
+    )
+    fields = (
+        "name",
+        "owner",
+        "created_at",
+    )
+    readonly_fields = ("created_at",)
+    autocomplete_fields = ("owner",)
+    list_select_related = ("owner",)
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[Tag]:
+        # Projects are counted only for the tags on the page
+        projects_count_qs = (
+            Project.tags.through.objects.filter(tag_id=OuterRef("pk"))
+            .annotate(count=Func(F("pk"), function="COUNT"))
+            .values("count")
+        )
+
+        return (
+            super()
+            .get_queryset(request)
+            .with_tag_kind()
+            .annotate(projects_count=Subquery(projects_count_qs))
+        )
+
+    @display(description=_("Projects"))
+    def projects_count(self, instance: Tag) -> int:
+        return instance.projects_count  # type: ignore[attr-defined]
+
+    # Public tags first, they have no owner.
+    @display(
+        description=_("Kind"),
+        ordering=F("owner").asc(nulls_first=True),
+        label={TagKind.PUBLIC: "info", TagKind.PRIVATE: "default"},
+    )
+    def kind(self, instance: Tag) -> "tuple[str, StrOrPromise]":
+        kind = TagKind(instance.kind)  # type: ignore[attr-defined]
+
+        return kind, kind.label
+
+
 qfc_admin_site.register(Project, ProjectAdmin)
 qfc_admin_site.register(QgisLayer, LayerAdmin)
 qfc_admin_site.register(QgisLayerField, LayerFieldAdmin)
+qfc_admin_site.register(Tag, TagAdmin)

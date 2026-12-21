@@ -389,6 +389,14 @@ def can_read_public_projects(user: QfcUser) -> bool:
     return user.is_authenticated
 
 
+def can_read_tags(user: QfcUser, account: QfcUser) -> bool:
+    """Return `True` if the `user` can see a list of all tags for the given `account`."""
+    if user_eq(user, account):
+        return True
+
+    return user_has_organization_roles(user, account, OrganizationMember.ALL_ROLES)
+
+
 def can_read_files(user: QfcUser, project: Project) -> bool:
     return user_has_project_roles(
         user,

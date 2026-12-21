@@ -14,10 +14,29 @@ from qfieldcloud.core.models import (
 )
 from qfieldcloud.project.models import (
     SHARED_DATASETS_PROJECT_NAME,
+    TAG_NAME_MAX_LENGTH,
     Project,
     ProjectSeed,
 )
+from qfieldcloud.project.utils.tags_utils import set_project_tags
 from qfieldcloud.subscription.exceptions import QuotaError
+
+
+class TagSerializer(serializers.Serializer):
+    # `set_project_tags()` cleans and checks the name.
+    name = serializers.CharField(
+        allow_blank=True,
+        help_text="Tag name as typed.",
+    )
+
+
+class UserTagsRequestSerializer(serializers.Serializer):
+    q = serializers.CharField(
+        default="",
+        allow_blank=True,
+        max_length=TAG_NAME_MAX_LENGTH,
+        help_text="Only return the tag names starting with this text.",
+    )
 
 
 @extend_schema_serializer(deprecate_fields=["is_shared_datasets_project"])
@@ -54,6 +73,13 @@ class ProjectSerializer(serializers.ModelSerializer):
         required=False,
         write_only=True,
         help_text="The project to clone from. If provided, the project will be created as a clone of the specified project.",
+    )
+    tags = TagSerializer(
+        many=True,
+        required=False,
+        help_text=(
+            "The project's tags. Everyone who can see the project sees all of its tags."
+        ),
     )
 
     def get_shared_datasets_project_id(self, obj: Project) -> str | None:
@@ -191,13 +217,41 @@ class ProjectSerializer(serializers.ModelSerializer):
 
         return data
 
+    def validate_tags(self, value: list[dict[str, str]]) -> list[str]:
+        """Turn the validated tags into the list of names `set_project_tags()` takes."""
+        tag_names = []
+
+        for tag_data in value:
+            tag_names.append(tag_data["name"])
+
+        return tag_names
+
     def create(self, validated_data):
         # remove non-model fields before saving
         validated_data.pop("seed", None)
         validated_data.pop("xlsform_file", None)
         validated_data.pop("json2qgis_file", None)
         validated_data.pop("clone_from_project", None)
-        return super().create(validated_data)
+
+        # Tags are set after the project exists, because `set_project_tags()` needs its primary key.
+        tag_names = validated_data.pop("tags", None)
+        project = super().create(validated_data)
+
+        if tag_names is not None:
+            set_project_tags(project, tag_names)
+
+        return project
+
+    def update(self, instance, validated_data):
+        # Tags are set after the regular update, so a new owner is already saved
+        # and new tags are created in the new owner's pool.
+        tag_names = validated_data.pop("tags", None)
+        project = super().update(instance, validated_data)
+
+        if tag_names is not None:
+            set_project_tags(project, tag_names)
+
+        return project
 
     def get_needs_repackaging(self, obj: Project) -> bool:
         request = self.context.get("request")
@@ -240,6 +294,7 @@ class ProjectSerializer(serializers.ModelSerializer):
             "json2qgis_file",
             "clone_from_project",
             "the_qgis_file_name",
+            "tags",
         )
         read_only_fields = (
             "private",
