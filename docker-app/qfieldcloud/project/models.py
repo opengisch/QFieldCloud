@@ -172,6 +172,9 @@ class Tag(models.Model):
 
     class Meta:
         ordering = (Upper("name"),)
+        indexes = [
+            models.Index(Upper("name"), name="project_tag_upper_name_idx"),
+        ]
         constraints = [
             models.UniqueConstraint(
                 Upper("name"),

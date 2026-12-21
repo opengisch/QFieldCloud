@@ -1,6 +1,7 @@
 import logging
 
 from constance.test import override_config
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from rest_framework import status
@@ -432,6 +433,16 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
                 get_project_names({"tags": ["survey", "2026"], "tags_match": "any"}),
                 ["p1", "p2", "p3"],
             )
+
+        with self.subTest("Test the API rejects more tags than `FILTER_TAGS_LIMIT`"):
+            too_many_tags = []
+
+            for number in range(settings.FILTER_TAGS_LIMIT + 1):
+                too_many_tags.append(f"tag{number}")
+
+            response = self.client.get("/api/v1/projects/", {"tags": too_many_tags})
+
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_api_account_tags(self):
         OrganizationMember.objects.create(

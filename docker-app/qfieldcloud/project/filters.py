@@ -2,6 +2,8 @@ from typing import Any
 
 import django_filters
 from django import forms
+from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from qfieldcloud.project.enums import ProjectRoleOrigins
@@ -20,15 +22,34 @@ class TagsMatchChoices(models.TextChoices):
 
 
 class MultipleCharField(forms.Field):
-    """A form field taking every value of a repeated query parameter, e.g. `?tags=a&tags=b`."""
+    """A form field taking every value of a repeated query parameter, e.g. `?tags=a&tags=b`.
+
+    Args:
+        max_values: the most values accepted, more are rejected as invalid.
+    """
 
     widget = forms.MultipleHiddenInput
+
+    def __init__(self, *, max_values: int, **kwargs: Any) -> None:
+        self.max_values = max_values
+
+        super().__init__(**kwargs)
 
     def to_python(self, value: Any) -> list[str]:
         if not value:
             return []
 
         return list(value)
+
+    def validate(self, value: list[str]) -> None:
+        super().validate(value)
+
+        if len(value) > self.max_values:
+            raise ValidationError(
+                "At most %(max_values)d values are allowed.",
+                code="too_many_values",
+                params={"max_values": self.max_values},
+            )
 
 
 class MultipleCharFilter(django_filters.Filter):
@@ -57,6 +78,7 @@ class ProjectFilterSet(django_filters.FilterSet):
     tags = MultipleCharFilter(
         label="Only the projects with these tags, ignoring case. Repeat the parameter for several tags.",
         method="filter_tags",
+        max_values=settings.FILTER_TAGS_LIMIT,
     )
     tags_match = django_filters.ChoiceFilter(
         label="Whether the projects need all (default) or any of the `tags`",

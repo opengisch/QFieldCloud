@@ -752,6 +752,9 @@ USER_LIST_LIMIT = 20
 # Max number of tag names returned by the `/api/v1/users/{username}/tags/` endpoint.
 AVAILABLE_TAGS_LIMIT = 20
 
+# Max number of tag names in the `tags` filter of the project lists.
+FILTER_TAGS_LIMIT = 20
+
 APPLY_DELTAS_LIMIT = 1000
 
 # The value of the "source" key in each logger entry.
