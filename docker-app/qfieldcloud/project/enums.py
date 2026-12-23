@@ -22,6 +22,7 @@ class ProjectRoleOrigins(models.TextChoices):
 class TagKind(models.TextChoices):
     PUBLIC = "public", _("Public")
     PRIVATE = "private", _("Private")
+    PROTECTED = "protected", _("Protected")
 
 
 class ProtectedTagName(models.TextChoices):

@@ -101,6 +101,10 @@ class TagQuerySet(models.QuerySet):
         """Tags owned by a Person or an Organization (private tags)."""
         return self.filter(owner__isnull=False)
 
+    def protected(self) -> TagQuerySet:
+        """Public tags that are protected, i.e., listed in `ProtectedTagName`."""
+        return self.public().filter(name__in=ProtectedTagName.values)
+
     def available_for(self, owner_id: int | Subquery) -> TagQuerySet:
         """The tags a project may use, includes the public tags and the owner's own(private) tags."""
         return self.filter(Q(owner__isnull=True) | Q(owner_id=owner_id))
@@ -109,6 +113,11 @@ class TagQuerySet(models.QuerySet):
         """Annotate each tag with its `kind`, a `TagKind` value."""
         return self.annotate(
             kind=Case(
+                When(
+                    owner__isnull=True,
+                    name__in=ProtectedTagName.values,
+                    then=V(TagKind.PROTECTED),
+                ),
                 When(owner__isnull=True, then=V(TagKind.PUBLIC)),
                 default=V(TagKind.PRIVATE),
                 output_field=models.CharField(),

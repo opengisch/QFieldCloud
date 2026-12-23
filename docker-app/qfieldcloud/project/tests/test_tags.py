@@ -56,12 +56,18 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
             with self.assertRaises(IntegrityError), transaction.atomic():
                 Tag.objects.create(owner=None, name="APPROVED")
 
-    def test_with_tag_kind_annotates_public_and_private_tags(self):
+    def test_with_tag_kind_annotates_protected_public_and_private_tags(self):
         Tag.objects.create(owner=self.u1, name="Survey")
+        Tag.objects.create(owner=self.u1, name="Archived")
 
-        self.assertEqual(
-            list(Tag.objects.with_tag_kind().values_list("name", "kind")),  # type: ignore[attr-defined]
-            [("approved", TagKind.PUBLIC), ("Survey", TagKind.PRIVATE)],
+        self.assertCountEqual(
+            Tag.objects.with_tag_kind().values_list("name", "kind", "owner"),  # type: ignore[attr-defined]
+            [
+                ("approved", TagKind.PUBLIC, None),
+                ("Archived", TagKind.PROTECTED, None),
+                ("Archived", TagKind.PRIVATE, self.u1.pk),
+                ("Survey", TagKind.PRIVATE, self.u1.pk),
+            ],
         )
 
     def test_tag_clean_accepts_public_tags_and_rejects_reserved_names(self):
@@ -240,7 +246,8 @@ class QfcTestCase(QfcContentFixtureMixin, APITestCase):
             Project.objects.filter(pk__in=[p2.pk, p4.pk]).delete()
 
             self.assertEqual(
-                list(Tag.objects.values_list("name", flat=True)), ["approved"]
+                list(Tag.objects.values_list("name", flat=True)),
+                ["approved", "Archived"],
             )
 
     def test_filter_by_tags(self):
