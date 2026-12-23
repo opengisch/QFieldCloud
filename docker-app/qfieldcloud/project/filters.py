@@ -1,13 +1,59 @@
+from typing import Any
+
 import django_filters
+from django import forms
+from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from qfieldcloud.project.enums import ProjectRoleOrigins
 from qfieldcloud.project.models import Project
+from qfieldcloud.project.utils.tags_utils import clean_tag_names
 
 
 class IncludePublicChoices(models.IntegerChoices):
     EXCLUDE = 0, "Exclude"
     INCLUDE = 1, "Include"
+
+
+class TagsMatchChoices(models.TextChoices):
+    ALL = "all", "All of the tags"
+    ANY = "any", "Any of the tags"
+
+
+class MultipleCharField(forms.Field):
+    """A form field taking every value of a repeated query parameter, e.g. `?tags=a&tags=b`.
+
+    Args:
+        max_values: the most values accepted, more are rejected as invalid.
+    """
+
+    widget = forms.MultipleHiddenInput
+
+    def __init__(self, *, max_values: int, **kwargs: Any) -> None:
+        self.max_values = max_values
+
+        super().__init__(**kwargs)
+
+    def to_python(self, value: Any) -> list[str]:
+        if not value:
+            return []
+
+        return list(value)
+
+    def validate(self, value: list[str]) -> None:
+        super().validate(value)
+
+        if len(value) > self.max_values:
+            raise ValidationError(
+                "At most %(max_values)d values are allowed.",
+                code="too_many_values",
+                params={"max_values": self.max_values},
+            )
+
+
+class MultipleCharFilter(django_filters.Filter):
+    field_class = MultipleCharField
 
 
 class ProjectFilterSet(django_filters.FilterSet):
@@ -29,6 +75,18 @@ class ProjectFilterSet(django_filters.FilterSet):
         choices=Project.ProjectType.choices,
         method="filter_exclude_project_type",
     )
+    tags = MultipleCharFilter(
+        label="Only the projects with these tags, ignoring case. Repeat the parameter for several tags.",
+        method="filter_tags",
+        max_values=settings.FILTER_TAGS_LIMIT,
+    )
+    tags_match = django_filters.ChoiceFilter(
+        label="Whether the projects need all (default) or any of the `tags`",
+        choices=TagsMatchChoices.choices,
+        # `tags_match` is declared here so only `all` or `any` are accepted.
+        # The real filtering happens in `filter_tags()`, and nothing happens here.
+        method="filter_noop",
+    )
 
     def filter_include_public(
         self, queryset: models.QuerySet[Project], name: str, value: str
@@ -42,6 +100,29 @@ class ProjectFilterSet(django_filters.FilterSet):
         self, queryset: models.QuerySet[Project], name: str, value: str
     ) -> models.QuerySet[Project]:
         return queryset.exclude(project_type=value)
+
+    def filter_tags(
+        self, queryset: models.QuerySet[Project], name: str, value: list[str]
+    ) -> models.QuerySet[Project]:
+        """Return only the projects that have the given tags.
+
+        By default a project needs every one of the tags. With `tags_match=any` it
+        needs just one of them.
+        """
+        tag_names = clean_tag_names(value)
+        match_all = self.form.cleaned_data.get("tags_match") != TagsMatchChoices.ANY
+
+        return queryset.filter_by_tags(tag_names, match_all=match_all)  # type: ignore[attr-defined]
+
+    def filter_noop(
+        self, queryset: models.QuerySet[Project], name: str, value: str
+    ) -> models.QuerySet[Project]:
+        """Do nothing and return the projects as they are.
+
+        Used by `tags_match`, which doesn't filter projects by itself. It only tells
+        `filter_tags()` whether to match all or any of the tags.
+        """
+        return queryset
 
     def filter_queryset(
         self, queryset: models.QuerySet[Project]
@@ -58,4 +139,11 @@ class ProjectFilterSet(django_filters.FilterSet):
 
     class Meta:
         model = Project
-        fields = ["name", "owner", "include_public", "exclude_project_type"]
+        fields = [
+            "name",
+            "owner",
+            "include_public",
+            "exclude_project_type",
+            "tags",
+            "tags_match",
+        ]
