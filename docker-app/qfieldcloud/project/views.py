@@ -29,7 +29,7 @@ from qfieldcloud.core.drf_utils.filters import QfcOrderingFilter
 from qfieldcloud.core.drf_utils.negotiation import RawFileContentNegotiation
 from qfieldcloud.core.models import Job, User
 from qfieldcloud.project.enums import ProjectRoleOrigins
-from qfieldcloud.project.filters import ProjectFilterSet
+from qfieldcloud.project.filters import IncludeArchivedChoices, ProjectFilterSet
 from qfieldcloud.project.models import (
     Project,
     ProjectSeed,
@@ -44,6 +44,7 @@ from qfieldcloud.project.serializers import (
     ProjectSerializer,
     ProjectThumbnailSerializer,
     ProjectUpdateRequestSerializer,
+    PublicProjectsRequestSerializer,
     TagSerializer,
     UserTagsRequestSerializer,
 )
@@ -395,7 +396,12 @@ class ProjectViewSet(viewsets.ModelViewSet):
         )
 
 
-@extend_schema_view(get=extend_schema(description="List all public projects"))
+@extend_schema_view(
+    get=extend_schema(
+        description="List all public projects",
+        parameters=[PublicProjectsRequestSerializer],
+    )
+)
 class PublicProjectsListView(generics.ListAPIView):
     permission_classes = [permissions.IsAuthenticated]
     serializer_class = ProjectSerializer
@@ -404,12 +410,23 @@ class PublicProjectsListView(generics.ListAPIView):
     ordering_fields = ["owner__username::alias=owner", "name", "created_at"]
 
     def get_queryset(self):
-        return (
+        project_qs = (
             Project.objects.for_user(self.request.user)
             .filter(is_public=True)
             .prefetch_related("tags")
             .order_by("-is_featured", "owner__username", "name")
         )
+
+        request_serializer = PublicProjectsRequestSerializer(
+            data=self.request.query_params
+        )
+        request_serializer.is_valid(raise_exception=True)
+        include_archived = request_serializer.validated_data.get("include_archived")
+
+        if include_archived == IncludeArchivedChoices.EXCLUDE:
+            project_qs = project_qs.archived(is_archived=False)
+
+        return project_qs
 
 
 class ListUserTagsViewPermissions(permissions.BasePermission):

@@ -38,7 +38,7 @@ from qfieldcloud.core.utils import get_file_storage_choices
 from qfieldcloud.core.utils2 import jobs
 from qfieldcloud.filestorage.backend import QfcS3Boto3Storage
 from qfieldcloud.filestorage.models import File
-from qfieldcloud.project.enums import LayerErrorCode, TagKind
+from qfieldcloud.project.enums import LayerErrorCode, ProtectedTagName, TagKind
 from qfieldcloud.project.models import (
     SHARED_DATASETS_PROJECT_NAME,
     Project,
@@ -748,7 +748,7 @@ class ProjectAdmin(QFieldCloudModelAdmin):
 
 
 class TagKindFilter(RadioFilter):
-    """Filter tags by kind: public or private tags."""
+    """Filter tags by kind: protected, public or private tags."""
 
     title = _("kind")
     parameter_name = "kind"
@@ -759,8 +759,11 @@ class TagKindFilter(RadioFilter):
     def queryset(self, request, queryset):
         value = self.value()
 
+        if value == TagKind.PROTECTED:
+            return queryset.protected()
+
         if value == TagKind.PUBLIC:
-            return queryset.public()
+            return queryset.public().exclude(name__in=ProtectedTagName.values)
 
         if value == TagKind.PRIVATE:
             return queryset.private()
@@ -806,6 +809,23 @@ class TagAdmin(QFieldCloudModelAdmin):
             .annotate(projects_count=Subquery(projects_count_qs))
         )
 
+    # Protected tags are only viewable, because code relies on their names.
+    def has_change_permission(
+        self, request: HttpRequest, obj: Tag | None = None
+    ) -> bool:
+        if obj is not None and obj.is_protected:
+            return False
+
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(
+        self, request: HttpRequest, obj: Tag | None = None
+    ) -> bool:
+        if obj is not None and obj.is_protected:
+            return False
+
+        return super().has_delete_permission(request, obj)
+
     @display(description=_("Projects"))
     def projects_count(self, instance: Tag) -> int:
         return instance.projects_count  # type: ignore[attr-defined]
@@ -814,7 +834,11 @@ class TagAdmin(QFieldCloudModelAdmin):
     @display(
         description=_("Kind"),
         ordering=F("owner").asc(nulls_first=True),
-        label={TagKind.PUBLIC: "info", TagKind.PRIVATE: "default"},
+        label={
+            TagKind.PROTECTED: "warning",
+            TagKind.PUBLIC: "info",
+            TagKind.PRIVATE: "default",
+        },
     )
     def kind(self, instance: Tag) -> "tuple[str, StrOrPromise]":
         kind = TagKind(instance.kind)  # type: ignore[attr-defined]

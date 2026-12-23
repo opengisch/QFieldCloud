@@ -54,6 +54,7 @@ from qfieldcloud.core.models_utils import get_stored_value
 from qfieldcloud.project.enums import (
     LayerErrorCode,
     ProjectCollaboratorRole,
+    ProtectedTagName,
     QgsFieldConstraintStrength,
     QgsGeometryType,
     QgsLayerType,
@@ -100,6 +101,10 @@ class TagQuerySet(models.QuerySet):
         """Tags owned by a Person or an Organization (private tags)."""
         return self.filter(owner__isnull=False)
 
+    def protected(self) -> TagQuerySet:
+        """Public tags that are protected, i.e., listed in `ProtectedTagName`."""
+        return self.public().filter(name__in=ProtectedTagName.values)
+
     def available_for(self, owner_id: int | Subquery) -> TagQuerySet:
         """The tags a project may use, includes the public tags and the owner's own(private) tags."""
         return self.filter(Q(owner__isnull=True) | Q(owner_id=owner_id))
@@ -108,6 +113,11 @@ class TagQuerySet(models.QuerySet):
         """Annotate each tag with its `kind`, a `TagKind` value."""
         return self.annotate(
             kind=Case(
+                When(
+                    owner__isnull=True,
+                    name__in=ProtectedTagName.values,
+                    then=V(TagKind.PROTECTED),
+                ),
                 When(owner__isnull=True, then=V(TagKind.PUBLIC)),
                 default=V(TagKind.PRIVATE),
                 output_field=models.CharField(),
@@ -201,6 +211,14 @@ class Tag(models.Model):
     @property
     def is_public(self) -> bool:
         return self.owner_id is None
+
+    @property
+    def is_protected(self) -> bool:
+        """Whether this is a public protected tag from `ProtectedTagName`.
+
+        Protected tags have different behavior from regular tags and are only viewable.
+        """
+        return self.is_public and self.name in ProtectedTagName.values
 
     def clean(self) -> None:
         """Validate a tag when a form is used to create or edit it.
@@ -327,6 +345,18 @@ class ProjectQueryset(models.QuerySet):
 
         # Return only once per project, even if it has several matching tags.
         return self.filter(pk__in=tagged_project_ids_qs)
+
+    def archived(self, is_archived: bool = True) -> ProjectQueryset:
+        """Keep the projects with the `Archived` public tag, or without it with `is_archived=False`."""
+        archived_project_ids_qs = Project.tags.through.objects.filter(
+            tag__owner__isnull=True,
+            tag__name=ProtectedTagName.ARCHIVED,
+        ).values("project_id")
+
+        if is_archived:
+            return self.filter(pk__in=archived_project_ids_qs)
+
+        return self.exclude(pk__in=archived_project_ids_qs)
 
     def slim(self) -> ProjectQueryset:
         """A minimal fetch of projects with only a few pre-loaded fields.

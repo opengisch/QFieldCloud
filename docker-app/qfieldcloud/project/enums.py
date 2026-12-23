@@ -22,6 +22,17 @@ class ProjectRoleOrigins(models.TextChoices):
 class TagKind(models.TextChoices):
     PUBLIC = "public", _("Public")
     PRIVATE = "private", _("Private")
+    PROTECTED = "protected", _("Protected")
+
+
+class ProtectedTagName(models.TextChoices):
+    """Public tags that have different behavior from regular tags.
+
+    Each one is created by a data migration.
+    """
+
+    ARCHIVED = "Archived", _("Archived")
+    """When a project has the tag, it is hidden by default from the list of projects."""
 
 
 class QgsLayerType(models.IntegerChoices):
