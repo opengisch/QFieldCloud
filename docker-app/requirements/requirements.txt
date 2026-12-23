@@ -76,7 +76,7 @@ django==5.2.20
     #   jsonfield
 django-allauth[socialaccount]==65.23.2
     # via -r requirements.in
-django-auditlog==3.4.2
+django-auditlog==3.4.3
     # via -r requirements.in
 django-axes==9.1.0
     # via -r requirements.in
