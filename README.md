@@ -37,6 +37,8 @@ For self-hosted issues, please use the GitHub issues at https://github.com/openg
 
 ## Development
 
+The commands below use [`just`](https://just.systems) 1.23 or newer, run `just` to list the available recipes.
+
 
 ### Clone the repository
 
@@ -65,7 +67,7 @@ cp .env.example .env
 2. Build development images and run the containers:
 
 ```shell
-docker compose up -d --build
+just dc up -d --build
 ```
 
 The command will read the `docker-compose*.yml` files specified in the `COMPOSE_FILE` variable from the `.env` file. Then Django built-in server will be directly reachable at `http://localhost:8011` or through `nginx` at `https://localhost`.
@@ -80,19 +82,19 @@ psql 'service=localhost.qfield.cloud' < ./qfc_dump_20220304.sql
 4. Run Django database migrations.
 
 ```shell
-docker compose exec app python manage.py migrate
+just dj migrate
 ```
 
 5. And collect the static files (CSS, JS etc):
 
 ```shell
-docker compose run app python manage.py collectstatic --noinput
+just dj collectstatic --noinput
 ```
 
 6. Now you can get started by adding your super user that has access to the Django Admin interface:
 
 ```shell
-docker compose run app python manage.py createsuperuser --username super_user --email super@user.com
+just dj createsuperuser --username super_user --email super@user.com
 ```
 
 7. If QFieldCloud needs to be translated, you can compile the translations using Django's tooling:
@@ -113,7 +115,7 @@ curl https://localhost/api/v1/status/
 If there is some kind of problem, first check the `nginx` and `app` logs, usually they contain most of the relevant information.
 
 ```shell
-docker compose logs nginx app
+just dc logs nginx app
 ```
 
 
@@ -125,7 +127,7 @@ It is stored in the `postgres_data` volume and managed via the `db` container.
 One can connect to the database via running the `psql` command within the `db` container:
 
 ```shell
-docker compose exec -it db psql -U qfieldcloud_db_admin -d qfieldcloud_db
+just dc exec db psql -U qfieldcloud_db_admin -d qfieldcloud_db
 ```
 
 Or by creating `~/.pg_service.conf` in their user home directory and appending:
@@ -161,7 +163,7 @@ All dependencies are listed in `requirements*.in` files.
 When a dependency is changed, the developer should produce the new `requirements*.txt` files.
 
 ```shell
-docker compose run --rm uvcompile
+just uvcompile
 ```
 
 Alternatively, one can create only a `requirements.txt` file for a single `requirements.in`:
@@ -172,39 +174,44 @@ Alternatively, one can create only a `requirements.txt` file for a single `requi
 
 ### Tests
 
-Rebuild the docker compose stack with the `docker-compose.override.test.yml` file added to the `COMPOSE_FILE` environment variable:
+Create a `.env.test` file with the `docker-compose.override.test.yml` file added to the `COMPOSE_FILE` variable, it overrides the value in `.env`:
 
 ```shell
-export COMPOSE_FILE=docker-compose.yml:docker-compose.override.standalone.yml:docker-compose.override.test.yml
+COMPOSE_FILE=docker-compose.yml:docker-compose.override.standalone.yml:docker-compose.override.test.yml
+```
+
+Rebuild the docker compose stack:
+
+```shell
 # (Re-)build the app service to install necessary test utilities (requirements_test.txt)
-docker compose up -d --build
-docker compose run app python manage.py migrate
-docker compose run app python manage.py collectstatic --noinput
+just env=test dc up -d --build
+just env=test dj migrate
+just env=test dj collectstatic --noinput
 ```
 
 You can then run all the unit and functional tests:
 
 ```shell
-docker compose run app python manage.py test --keepdb
+just test
 ```
 
 To run only a test module (e.g. `test_permission.py`):
 
 ```shell
-docker compose run app python manage.py test --keepdb qfieldcloud.core.tests.test_permission
+just test qfieldcloud.core.tests.test_permission
 ```
 
 To run a specific test:
 
 ```shell
-docker compose run app python manage.py test --keepdb qfieldcloud.core.tests.test_permission.QfcTestCase.test_collaborator_project_takeover
+just test qfieldcloud.core.tests.test_permission.QfcTestCase.test_collaborator_project_takeover
 ```
 
 <details>
 <summary>
 Instructions to have a test instance running in parallel to a dev instance
 </summary>
-Create an <code>.env.test</code> file with the following variables that override the ones in <code>.env</code>:
+Set the following variables in your <code>.env.test</code> file, they override the ones in <code>.env</code>:
 
 ```shell
 ENVIRONMENT=test
@@ -231,15 +238,15 @@ DEMGEN_PORT=8201
 Build the test docker compose stack:
 
 ```shell
-docker compose --env-file .env --env-file .env.test up -d --build
-docker compose --env-file .env --env-file .env.test run app python manage.py migrate
-docker compose --env-file .env --env-file .env.test run app python manage.py collectstatic --noinput
+just env=test dc up -d --build
+just env=test dj migrate
+just env=test dj collectstatic --noinput
 ```
 
 You can then launch the tests:
 
 ```shell
-docker compose --env-file .env --env-file .env.test run app python manage.py test --keepdb
+just test
 ```
 
 Don't forget to update the `port` value in [`[test.localhost.qfield.cloud]` in your `.pg_service.conf` file](#accessing-the-database).
@@ -252,8 +259,8 @@ Don't forget to update the `port` value in [`[test.localhost.qfield.cloud]` in y
 To get information about the current test coverage, run:
 
 ```shell
-docker compose exec app coverage run manage.py test --keepdb
-docker compose exec app coverage report
+just env=test dc exec app coverage run manage.py test --keepdb
+just env=test dc exec app coverage report
 ```
 
 ## Testing QGIS worker (`docker-qgis`)
@@ -261,13 +268,13 @@ docker compose exec app coverage report
 The `docker-qgis` worker's in-process PyQGIS unit tests live under `qfc_worker/tests/`, so they need to run inside the `qgis3`/`qgis4` container itself.
 
 ```sh
-docker compose run --rm qgis3 python3 -m unittest discover -s qfc_worker/tests -v
+just dc run --rm qgis3 python3 -m unittest discover -s qfc_worker/tests -v
 ```
 
 To run a single test file (e.g. `test_geometry_utils.py`):
 
 ```sh
-docker compose run --rm qgis3 python3 -m unittest qfc_worker.tests.test_geometry_utils -v
+just dc run --rm qgis3 python3 -m unittest qfc_worker.tests.test_geometry_utils -v
 ```
 
 The same works for QGIS 4 by swapping `qgis3` for `qgis4`.
@@ -373,7 +380,7 @@ One can test their local QFieldCloud instance by running QField on their develop
 If you need to connect to your local QFieldCloud instance from a device different from your development machine however (e.g. your mobile phone), the following prerequisites must be met:
 
 - The QFieldCloud app container's ports must be exposed on the public interface (0.0.0.0) of your dev machine.
-  To check this, run `docker compose ps app`. It should say `0.0.0.0:8011->8000/tcp`.
+  To check this, run `just dc ps app`. It should say `0.0.0.0:8011->8000/tcp`.
 - Your dev machine and your mobile phone need to be on the same network (e.g. same WiFi)
 - Find out the external IP address of the interface that the app container's HTTP port is bound to.
   E.g. something like `ip -f inet addr show eth1` (make sure to pick the right interface if you have several NICs, like Ethernet and WiFi).
