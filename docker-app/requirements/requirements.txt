@@ -178,7 +178,7 @@ oauthlib==4.0.1
     # via django-allauth
 packaging==26.3
     # via django-notifications-hq
-phonenumbers==9.0.45
+phonenumbers==9.0.46
     # via -r requirements.in
 pillow==13.0.0
     # via

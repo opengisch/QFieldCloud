@@ -42,7 +42,7 @@ drf-spectacular==0.30.0
 enum-properties==2.8.4
 json-log-formatter==1.2.1
 mypy-boto3-s3==1.45.0
-phonenumbers==9.0.45
+phonenumbers==9.0.46
 Pillow==13.0.0
 psycopg2==2.9.13
 pymemcache==4.0.0
