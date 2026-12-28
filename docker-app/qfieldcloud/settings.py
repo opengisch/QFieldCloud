@@ -292,7 +292,6 @@ STATICFILES_DIRS = [
 
 BOOTSTRAP4 = {
     "success_css_class": " ",
-    "bound_css_class": " ",
     "required_css_class": "required",
 }
 
