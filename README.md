@@ -32,7 +32,7 @@ To expedite developments by funding a feature, please email us at sales@qfield.c
 
 For questions about using the hosted service at [app.qfield.cloud](https://app.qfield.cloud), submit a ticket to our dedicated support platform at [tickets.qfield.cloud](https://tickets.qfield.cloud).
 
-For self-hosted issues, please use the GitHub issues at https://github.com/opengisch/qfieldcloud/issues .
+For self-hosted issues, please use the GitHub issues at https://github.com/opengisch/QFieldCloud/issues .
 
 
 ## Development
@@ -42,16 +42,16 @@ The commands below use [`just`](https://just.systems) 1.23 or newer, run `just` 
 
 ### Clone the repository
 
-Clone the repository and all its submodules:
+Clone the repository:
 
 ```shell
-git clone --recurse-submodules git@github.com:opengisch/QFieldCloud.git
+git clone git@github.com:opengisch/QFieldCloud.git
 ```
 
-To fetch upstream development, don't forget to update the submodules too:
+To fetch upstream development:
 
 ```shell
-git pull --recurse-submodules  && git submodule update --recursive
+git pull
 ```
 
 
@@ -76,7 +76,7 @@ You should avoid using the Django's built-in server and better always develop an
 3. (OPTIONAL) In case you have a database dump, you can directly load some data in your development database.
 
 ```shell
-psql 'service=localhost.qfield.cloud' < ./qfc_dump_20220304.sql
+psql 'service=localhost.qfield.cloud' < ./<your_dump>.sql
 ```
 
 4. Run Django database migrations.
@@ -211,7 +211,8 @@ just test qfieldcloud.core.tests.test_permission.QfcTestCase.test_collaborator_p
 <summary>
 Instructions to have a test instance running in parallel to a dev instance
 </summary>
-Set the following variables in your <code>.env.test</code> file, they override the ones in <code>.env</code>:
+Set the following variables in your <code>.env.test</code> file, they override the ones in <code>.env</code>.
+As <code>OBJECT_STORAGE_API_PORT</code> changes, also set <code>STORAGES</code> in <code>.env.test</code> with that port in its <code>endpoint_url</code>:
 
 ```shell
 ENVIRONMENT=test
@@ -219,6 +220,7 @@ QFIELDCLOUD_HOST=nginx
 DJANGO_SETTINGS_MODULE=qfieldcloud.settings
 OBJECT_STORAGE_API_PORT=8109
 OBJECT_STORAGE_BROWSER_PORT=8110
+WEBDAV_PUBLIC_PORT=8120
 WEB_HTTP_PORT=8101
 WEB_HTTPS_PORT=8102
 HOST_POSTGRES_PORT=8103
@@ -232,7 +234,6 @@ COMPOSE_PROJECT_NAME=qfieldcloud_test
 COMPOSE_FILE=docker-compose.yml:docker-compose.override.standalone.yml:docker-compose.override.test.yml
 DEBUG_APP_DEBUGPY_PORT=5781
 DEBUG_WORKER_WRAPPER_DEBUGPY_PORT=5780
-DEMGEN_PORT=8201
 ```
 
 Build the test docker compose stack:
@@ -263,7 +264,7 @@ just env=test dc exec app coverage run manage.py test --keepdb
 just env=test dc exec app coverage report
 ```
 
-## Testing QGIS worker (`docker-qgis`)
+### Testing QGIS worker (`docker-qgis`)
 
 The `docker-qgis` worker's in-process PyQGIS unit tests live under `qfc_worker/tests/`, so they need to run inside the `qgis3`/`qgis4` container itself.
 
@@ -317,7 +318,7 @@ To add breakpoints in vendor modules installed via `pip` or `apt`, you need a co
 The easiest way to achieve that is do actual copy of them:
 
 ```shell
-docker compose cp app:/usr/local/lib/python3.10/site-packages/ docker-app/site-packages
+docker compose cp app:/usr/local/lib/python3.15/site-packages/ docker-app/site-packages
 ```
 
 Then uncomment the respective parts of `pathMappings` and `justMyCode` in `.vscode/launch.json`.
@@ -346,7 +347,7 @@ sudo update-ca-certificates
 
 Connecting with `curl` should return no errors:
 ```shell
-curl https://localhost:8002/
+curl https://localhost/
 ```
 
 ### Remove the root certificate
@@ -361,7 +362,7 @@ sudo update-ca-certificates --fresh
 Now connecting with `curl` should fail with a similar error:
 
 ```
-$ curl https://localhost:8002/
+$ curl https://localhost/
 
 curl: (60) SSL certificate problem: unable to get local issuer certificate
 More details here: https://curl.haxx.se/docs/sslcerts.html
@@ -404,9 +405,8 @@ This should then be enough to connect the QField mobile app to your local QField
 This project uses [`pre-commit`](https://pre-commit.com) to automatically run linters and formatters before each commit.
 
 ```shell
-pip install pre-commit
 # install pre-commit hook
-pre-commit install
+uvx pre-commit install
 ```
 
 ## Deployment
@@ -428,6 +428,7 @@ vi .env
 ```
 
 Do not forget to set `DEBUG=0` and to adapt `COMPOSE_FILE` environment variable to not load local development configurations.
+The `docker-compose.override.prod.yml` and `docker-compose.override.staging.yml` files mount the static and media volumes into `nginx`, and `docker-compose.override.ci.yml` makes the CI use the images it built instead of building them again.
 
 Run and build the docker containers:
 
@@ -496,7 +497,7 @@ Table of some of the relevant ports being exposed and how to configure them.
 | smtp web               | 8012 | SMTP4DEV_WEB_PORT           | :white_check_mark: | :x:                | :x:                |
 | smtp                   | 25   | SMTP4DEV_SMTP_PORT          | :white_check_mark: | :x:                | :x:                |
 | imap                   | 143  | SMTP4DEV_IMAP_PORT          | :white_check_mark: | :x:                | :x:                |
-| imap                   | 8020 | WEBDAV_PUBLIC_PORT          | :white_check_mark: | :x:                | :x:                |
+| webdav                 | 8020 | WEBDAV_PUBLIC_PORT          | :white_check_mark: | :x:                | :x:                |
 
 ### Logs
 
@@ -533,7 +534,7 @@ The recommended and only supported way is to use an external to the docker-compo
 Check the corresponding `POSTGRES_*` environment variables for more info.
 
 > [!CAUTION]
-> For local development and testing you can use the `db` service in `docker-compose.standalone.yml`.
+> For local development and testing you can use the `db` service in `docker-compose.override.standalone.yml`.
 
 If a local PostGIS is running and hosting QFieldCloud's data, check the `POSTGIS_IMAGE_VERSION` for controlling the version of the PostgreSQL/PostGIS backend.
 [These commands](https://gist.github.com/gounux/2c0779fcb22e512cbdc613eb78200571) can help in order to migrate the local PG service from a major version to another one.
@@ -561,7 +562,7 @@ Any new follow-up discussions should be opened in a new issue that references th
 - Make sure you prepare a small, focused branch with your changes, properly referencing the source issue and add a detailed description to the PR opening message.
 - If the change addresses a UI/UX change, provide a before and after screenshot.
 - Your branch should be based on the latest `master` branch.
-- In the rare occurences when it is not based on `master`, please base your PR on the respective branch.
+- In the rare occurrences when it is not based on `master`, please base your PR on the respective branch.
 
 
 ### Pull requests
@@ -598,4 +599,4 @@ However, make sure a draft PR:
 
 -   [QField Cloud "marketing" page](https://qfield.cloud)
 -   [API Swagger doc](https://app.qfield.cloud/swagger/)
--   [API status page](http://status.qfield.cloud/)
+-   [API status page](https://status.qfield.cloud/)

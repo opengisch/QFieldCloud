@@ -21,7 +21,7 @@
         // enable only if you want to debug vendor modules installed via `pip` or `apt`
         // {
         //   "localRoot": "${workspaceFolder}/docker-app/site-packages",
-        //   "remoteRoot": "/usr/local/lib/python3.10/site-packages/"
+        //   "remoteRoot": "/usr/local/lib/python3.15/site-packages/"
         // },
       ],
       // enable only if you want to debug vendor modules installed via `pip` or `apt`
@@ -44,7 +44,7 @@
         // enable only if you want to debug vendor modules installed via `pip` or `apt`
         // {
         //   "localRoot": "${workspaceFolder}/docker-app/site-packages",
-        //   "remoteRoot": "/usr/local/lib/python3.10/site-packages/"
+        //   "remoteRoot": "/usr/local/lib/python3.15/site-packages/"
         // },
       ],
       // enable only if you want to debug vendor modules installed via `pip` or `apt`
