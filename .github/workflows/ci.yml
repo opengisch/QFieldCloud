@@ -289,6 +289,8 @@ jobs:
         run: |
           cp .env.example .env
           sed -ri 's/^ENVIRONMENT=(.*)/ENVIRONMENT=test/g' .env
+          # Some GitHub runners already use port 443, see https://github.com/actions/runner-images/issues/15496
+          sed -ri 's/^WEB_HTTPS_PORT=(.*)/WEB_HTTPS_PORT=8443/g' .env
           if [[ "$USE_PREBUILT_IMAGES" == "true" ]]; then
             # Remove the developer override and add the CI override, which maps
             # every repository-built service to its exact GHCR commit tag.
@@ -379,6 +381,8 @@ jobs:
       - name: "failure logs"
         if: failure()
         run: |
+          # Show which processes hold which ports, to debug "address already in use" errors
+          sudo ss -ltnp
           docker compose logs
 
       - name: Post Google Chat message on failure
@@ -473,6 +477,8 @@ jobs:
         run: |
           cp .env.example .env
           sed -ri 's/^ENVIRONMENT=(.*)/ENVIRONMENT=test/g' .env
+          # Some GitHub runners already use port 443, see https://github.com/actions/runner-images/issues/15496
+          sed -ri 's/^WEB_HTTPS_PORT=(.*)/WEB_HTTPS_PORT=8443/g' .env
           if [[ "$USE_PREBUILT_IMAGES" == "true" ]]; then
             # Select immutable CI images and remove developer-only commands such
             # as debugpy from the effective Compose configuration.
@@ -524,4 +530,6 @@ jobs:
       - name: "failure logs"
         if: failure()
         run: |
+          # Show which processes hold which ports, to debug "address already in use" errors
+          sudo ss -ltnp
           docker compose logs
