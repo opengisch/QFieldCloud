@@ -7,7 +7,6 @@ import geopandas as gpd
 from rest_framework import status
 from rest_framework.test import APITransactionTestCase
 
-from qfieldcloud.core.models import Delta
 from qfieldcloud.core.tests.mixins import (
     QfcContentFixtureMixin,
     QfcFilesTestCaseMixin,
@@ -16,6 +15,7 @@ from qfieldcloud.core.tests.utils import (
     testdata_path,
     wait_for_project_ok_status,
 )
+from qfieldcloud.delta.models import Delta
 from qfieldcloud.project.models import Project
 
 logging.disable(logging.CRITICAL)

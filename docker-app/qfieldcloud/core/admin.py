@@ -95,8 +95,6 @@ from qfieldcloud.core.admin_dashboards.enums import (
 from qfieldcloud.core.models import (
     ApplyJob,
     ApplyJobDelta,
-    Delta,
-    FaultyDeltaFile,
     Job,
     Organization,
     OrganizationMember,
@@ -111,6 +109,7 @@ from qfieldcloud.core.models import (
 from qfieldcloud.core.paginators import LargeTablePaginator
 from qfieldcloud.core.utils2 import delta_utils, jobs, pg_service_file
 from qfieldcloud.core.utils2.storage import format_storage_usage
+from qfieldcloud.delta.models import Delta, FaultyDeltaFile
 from qfieldcloud.project.models import Project
 from qfieldcloud.subscription.models import get_subscription_model
 
@@ -1191,7 +1190,7 @@ class PersonAdmin(QFieldCloudModelAdmin):
     def related_deltas(self, request: HttpRequest, object_id: str) -> HttpResponse:
         username = self._get_username(request, object_id)
         return redirect_to_changelist(
-            "admin:core_delta_changelist", f"created_by:{username}"
+            "admin:delta_delta_changelist", f"created_by:{username}"
         )
 
     @action(
@@ -1204,7 +1203,7 @@ class PersonAdmin(QFieldCloudModelAdmin):
     ) -> HttpResponse:
         username = self._get_username(request, object_id)
         return redirect_to_changelist(
-            "admin:core_faultydeltafile_changelist", f"owner:{username}"
+            "admin:delta_faultydeltafile_changelist", f"owner:{username}"
         )
 
     @action(
@@ -1769,7 +1768,7 @@ class DeltaAdmin(QFieldCloudModelAdmin):
     @action(description=_("Apply delta"), url_path="apply-delta", icon="play_arrow")
     def apply_delta(self, request: HttpRequest, object_id: str) -> HttpResponse:
         delta = get_object_or_404(self.get_queryset(request), pk=object_id)
-        redirect_url = reverse("admin:core_delta_change", args=[object_id])
+        redirect_url = reverse("admin:delta_delta_change", args=[object_id])
 
         if not delta.project.has_the_qgis_file:
             self.message_user(request, "Missing project file", level=messages.ERROR)

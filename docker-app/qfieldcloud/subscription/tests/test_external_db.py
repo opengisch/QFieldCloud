@@ -7,9 +7,10 @@ from rest_framework import status
 from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.authentication.models import AuthToken
-from qfieldcloud.core.models import Delta, Job
+from qfieldcloud.core.models import Job
 from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 from qfieldcloud.core.tests.utils import get_test_postgis_connection
+from qfieldcloud.delta.models import Delta
 from qfieldcloud.subscription.models import Plan
 
 DATA_FOLDER = Path(__file__).parent / "data"

@@ -20,7 +20,6 @@ from qfieldcloud.core.admin import (
     qfc_admin_site,
 )
 from qfieldcloud.core.models import (
-    Delta,
     Organization,
     OrganizationMember,
     Person,
@@ -30,6 +29,7 @@ from qfieldcloud.core.models import (
     Team,
 )
 from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
+from qfieldcloud.delta.models import Delta
 from qfieldcloud.project.enums import ProjectCollaboratorRole
 from qfieldcloud.project.models import Project
 

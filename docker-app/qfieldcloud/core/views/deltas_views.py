@@ -17,9 +17,9 @@ from drf_spectacular.utils import (
 from qfieldcloud.core import exceptions, permissions_utils, utils
 from qfieldcloud.core.drf_utils import pagination
 from qfieldcloud.core.drf_utils.filters import QfcOrderingFilter
-from qfieldcloud.core.models import Delta, FaultyDeltaFile
 from qfieldcloud.core.serializers import DeltaSerializer
 from qfieldcloud.core.utils2 import jobs
+from qfieldcloud.delta.models import Delta, FaultyDeltaFile
 from qfieldcloud.project.models import Project, get_slim_project_or_raise
 from rest_framework import generics, permissions, views
 from rest_framework.response import Response

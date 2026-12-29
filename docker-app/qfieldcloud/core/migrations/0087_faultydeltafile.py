@@ -4,7 +4,7 @@ import django.db.models.deletion
 from django.db import migrations, models
 
 import qfieldcloud.core.fields
-import qfieldcloud.core.models
+import qfieldcloud.delta.models
 
 
 class Migration(migrations.Migration):
@@ -35,7 +35,7 @@ class Migration(migrations.Migration):
                     "deltafile",
                     qfieldcloud.core.fields.DynamicStorageFileField(
                         max_length=1024,
-                        upload_to=qfieldcloud.core.models.get_faulty_deltafile_upload_to,
+                        upload_to=qfieldcloud.delta.models.get_faulty_deltafile_upload_to,
                         verbose_name="Deltafile",
                     ),
                 ),

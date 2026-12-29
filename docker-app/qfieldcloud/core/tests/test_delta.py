@@ -16,8 +16,6 @@ from rest_framework.test import APITransactionTestCase
 
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.models import (
-    Delta,
-    FaultyDeltaFile,
     Job,
     OrganizationMember,
     Person,
@@ -28,6 +26,7 @@ from qfieldcloud.core.tests.utils import (
     get_filename,
     testdata_path,
 )
+from qfieldcloud.delta.models import Delta, FaultyDeltaFile
 from qfieldcloud.project.enums import ProjectCollaboratorRole
 from qfieldcloud.project.models import Project
 from qfieldcloud.subscription.models import Subscription

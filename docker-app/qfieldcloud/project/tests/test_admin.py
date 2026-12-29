@@ -95,7 +95,7 @@ class QfcTestCase(QfcContentFixtureMixin, TransactionTestCase):
             )
             self.assertEqual(
                 faulty_deltafiles_resp.url,
-                f"{reverse('admin:core_faultydeltafile_changelist')}?q={self.p1.pk}",
+                f"{reverse('admin:delta_faultydeltafile_changelist')}?q={self.p1.pk}",
             )
 
     def test_project_tag_admin_add_view(self):

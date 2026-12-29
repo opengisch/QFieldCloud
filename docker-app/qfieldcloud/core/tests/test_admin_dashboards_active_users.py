@@ -5,10 +5,11 @@ from django.test import TestCase
 from qfieldcloud.core.admin_dashboards.base import card_registry
 from qfieldcloud.core.admin_dashboards.cards import ActiveUsersCard
 from qfieldcloud.core.admin_dashboards.enums import DashboardPeriod
-from qfieldcloud.core.models import Delta, Job, Person, ProcessProjectfileJob
+from qfieldcloud.core.models import Job, Person, ProcessProjectfileJob
 from qfieldcloud.core.tests.factories import PersonFactory
 from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 from qfieldcloud.core.tests.utils import get_noon_days_ago
+from qfieldcloud.delta.models import Delta
 
 
 def create_job(user: Person, project, days_ago: int) -> None:

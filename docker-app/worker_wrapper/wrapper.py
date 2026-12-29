@@ -23,13 +23,13 @@ from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.models import (
     ApplyJob,
     ApplyJobDelta,
-    Delta,
     Job,
     PackageJob,
     ProcessProjectfileJob,
     Secret,
 )
 from qfieldcloud.core.utils2 import packages
+from qfieldcloud.delta.models import Delta
 from qfieldcloud.project.models import QgisProject
 from qfieldcloud.project.utils.project_utils import get_qgis_major_version
 from tenacity import (

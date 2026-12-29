@@ -12,7 +12,6 @@ from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core import exceptions
 from qfieldcloud.core.models import (
     ApplyJob,
-    Delta,
     Job,
     Organization,
     OrganizationMember,
@@ -24,6 +23,7 @@ from qfieldcloud.core.models import (
     TeamMember,
     User,
 )
+from qfieldcloud.delta.models import Delta
 from qfieldcloud.filestorage.serializers import FileWithVersionsSerializer
 from qfieldcloud.project.models import (
     Project,
