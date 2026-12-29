@@ -3,7 +3,7 @@ boto3==1.45.8
 deprecated==3.0.1
 django-allauth[socialaccount]==65.23.2
 django-auditlog==3.4.3
-django-axes==9.1.0
+django-axes==9.1.1
 django-bootstrap4==26.3
 django-classy-tags==4.1.0
 django-cleanup==9.0.0
