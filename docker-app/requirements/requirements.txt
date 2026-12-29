@@ -136,7 +136,7 @@ django-stubs==6.1.4
     # via
     #   -r requirements.in
     #   djangorestframework-stubs
-django-stubs-ext==6.1.3
+django-stubs-ext==6.1.4
     # via
     #   -r requirements.in
     #   django-stubs
