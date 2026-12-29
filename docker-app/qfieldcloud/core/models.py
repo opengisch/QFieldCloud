@@ -5,7 +5,6 @@ import secrets
 import string
 import uuid
 from datetime import datetime, timedelta
-from enum import Enum
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Self, cast
@@ -36,6 +35,7 @@ from timezone_field import TimeZoneField
 
 from qfieldcloud.core import validators
 from qfieldcloud.core.fields import DynamicStorageFileField, QfcImageField, QfcImageFile
+from qfieldcloud.delta.enums import DeltaMethod, DeltaStatus
 from qfieldcloud.project.enums import ProjectCollaboratorRole, ProjectRoleOrigins
 from qfieldcloud.subscription.exceptions import ReachedMaxOrganizationMembersError
 
@@ -1232,20 +1232,8 @@ class ProjectRolesView(models.Model):
 
 
 class Delta(models.Model):
-    class Method(str, Enum):
-        Create = "create"
-        Delete = "delete"
-        Patch = "patch"
-
-    class Status(models.TextChoices):
-        PENDING = "pending", _("Pending")
-        STARTED = "started", _("Started")
-        APPLIED = "applied", _("Applied")
-        CONFLICT = "conflict", _("Conflict")
-        NOT_APPLIED = "not_applied", _("Not_applied")
-        ERROR = "error", _("Error")
-        IGNORED = "ignored", _("Ignored")
-        UNPERMITTED = "unpermitted", _("Unpermitted")
+    Method = DeltaMethod
+    Status = DeltaStatus
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     deltafile_id = models.UUIDField(db_index=True)

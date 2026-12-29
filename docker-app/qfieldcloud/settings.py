@@ -135,6 +135,7 @@ INSTALLED_APPS = [
     # Local
     "qfieldcloud.core",
     "qfieldcloud.project",
+    "qfieldcloud.delta",
     # listed after core because we overwrite createsuperuser command
     "django.contrib.auth",
     "qfieldcloud.subscription",
