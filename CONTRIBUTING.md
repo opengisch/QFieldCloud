@@ -39,13 +39,14 @@ Not every idea is accepted, so this saves you from writing a PR that won't be me
 
 ### PR title prefixes
 
-Release changelogs are generated from PR titles.
-Prefixes are required in PR titles, e.g. `fix: ...`, but not in commits.
+Release changelogs are generated from PR titles and grouped by their prefix.
+Prefixes are required in PR titles, e.g. `fix: ...`, but not in commits. The CI fails if the prefix is missing or unknown.
 Scopes, such as `feat(projects)`, are optional.
 You should use one of these prefixes:
 
 - `feat`: new functionality or capability
 - `fix`: fixing broken behaviour
+- `optim`: performance improvement without behaviour change
 - `refactor`: code change without behaviour change
 - `tests`: adding or changing tests only
 - `docs`: documentation only
