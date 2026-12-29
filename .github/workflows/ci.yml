@@ -32,7 +32,7 @@ jobs:
     # Publishing a GitHub Release only publishes images. Tests already ran when
     # its commit was pushed to the `release` branch.
     if: github.event_name != 'release'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
@@ -56,7 +56,7 @@ jobs:
     # commit-tagged test images to GHCR. Fork and Dependabot PRs skip this job,
     # which sends downstream jobs to their local-build fallback.
     if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       packages: write
@@ -258,7 +258,7 @@ jobs:
     # Do not start tests for published GitHub Release events, failed builds, or
     # cancellations. A push to the `release` branch still runs these tests.
     if: github.event_name != 'release' && !cancelled() && (needs.build_images.result == 'success' || needs.build_images.result == 'skipped')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       packages: read
@@ -402,7 +402,7 @@ jobs:
     # Fork and Dependabot PRs skip build_images because their token cannot push to GHCR.
     # Let QGIS tests continue by building the selected image on the runner instead.
     if: github.event_name != 'release' && !cancelled() && (needs.build_images.result == 'success' || needs.build_images.result == 'skipped')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       packages: read
@@ -457,7 +457,7 @@ jobs:
     # Run checks against the same app-test image used by the test jobs.
     # Fork and Dependabot PRs build that image on the runner instead.
     if: github.event_name != 'release' && !cancelled() && (needs.build_images.result == 'success' || needs.build_images.result == 'skipped')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       packages: read
