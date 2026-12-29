@@ -54,3 +54,9 @@ Runtime images receive `edge`, version, or `latest` tags for deployment:
 
 GHCR stores the test images, runtime images, and build caches. Docker Hub only
 receives runtime `edge`, version, and `latest` tags.
+
+## Release notes
+
+Pushing a `v*` tag drafts a GitHub Release with the merged PRs grouped by
+[title prefix](../../CONTRIBUTING.md#pr-title-prefixes). Review and publish the
+draft before pushing the next tag, otherwise it is reused.

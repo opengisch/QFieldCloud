@@ -1,0 +1,54 @@
+# Groups the release notes by the PR title prefixes listed in `CONTRIBUTING.md`.
+# Used by `release_drafter.yml` to draft the release and by `pr_title.yml` to check the PR titles.
+# Configuration reference: https://github.com/release-drafter/release-drafter
+
+change-template: '* $CHANGE_TITLE by $CHANGE_AUTHORS in $CHANGE_REFERENCE'
+category-template: '# $TITLE'
+sort-by: title
+sort-direction: ascending
+
+# Keep the text written by hand outside of the generated block, e.g. upgrade notes.
+preserve-manual-content: true
+
+template: |
+  $CHANGES
+
+  # New Contributors
+
+  $NEW_CONTRIBUTORS
+
+  **Full Changelog**: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...$RESOLVED_TAG
+
+categories:
+  - title: 'New Features 🎉'
+    when:
+      conventional:
+        types:
+          - feat
+
+  - title: 'Bug Fixes & Optimizations 🐛'
+    when:
+      conventional:
+        types:
+          - fix
+          - optim
+
+  - title: 'Code & Developer Improvements 🧹'
+    when:
+      conventional:
+        types:
+          - refactor
+          - tests
+          - ci
+          - tooling
+          - docs
+
+  - title: 'Dependencies 📦'
+    collapse-after: 0
+    when:
+      conventional:
+        types:
+          - deps
+
+  # Without `when`, this is the fallback for all the PRs that do not match any category above.
+  - title: 'Other Changes 📌'
