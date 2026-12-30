@@ -743,7 +743,7 @@ class ProjectAdmin(QFieldCloudModelAdmin):
         self, request: HttpRequest, object_id: str
     ) -> HttpResponse:
         return redirect_to_changelist(
-            "admin:core_faultydeltafile_changelist", object_id
+            "admin:delta_faultydeltafile_changelist", object_id
         )
 
 

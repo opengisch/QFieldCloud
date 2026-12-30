@@ -135,6 +135,7 @@ INSTALLED_APPS = [
     # Local
     "qfieldcloud.core",
     "qfieldcloud.project",
+    "qfieldcloud.delta",
     # listed after core because we overwrite createsuperuser command
     "django.contrib.auth",
     "qfieldcloud.subscription",
@@ -716,7 +717,7 @@ QFIELDCLOUD_TEST_SKIP_VIEW_ADMIN_URLS = (
     "/admin/password_change/done/",
     "/admin/autocomplete/",
     "/admin/dashboards/refresh/",
-    "/admin/core/delta/add/",
+    "/admin/delta/delta/add/",
     "/admin/core/job/add/",
     "/admin/axes/accessattempt/add/",
     "/admin/axes/accessfailurelog/add/",

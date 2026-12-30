@@ -1,11 +1,8 @@
 import io
-import json
 import logging
-import os
 from datetime import datetime
 from typing import IO, NamedTuple
 
-import jsonschema
 import mypy_boto3_s3
 from django.conf import settings
 
@@ -85,24 +82,6 @@ def strip_json_null_bytes(file: IO) -> IO:
     result.seek(0)
 
     return result
-
-
-def get_deltafile_schema_validator() -> jsonschema.Draft7Validator:
-    """Creates a JSON schema validator to check whether the provided delta file is valid.
-
-    Returns:
-        jsonschema.Draft7Validator -- JSON Schema validator
-    """
-    schema_file = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "deltafile_01.json"
-    )
-
-    with open(schema_file) as f:
-        schema_dict = json.load(f)
-
-    jsonschema.Draft7Validator.check_schema(schema_dict)
-
-    return jsonschema.Draft7Validator(schema_dict)
 
 
 def get_file_storage_choices() -> list[tuple[str, str]]:

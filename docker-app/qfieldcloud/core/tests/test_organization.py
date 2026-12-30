@@ -9,7 +9,6 @@ from rest_framework.test import APITestCase
 
 from qfieldcloud.authentication.models import AuthToken
 from qfieldcloud.core.models import (
-    Delta,
     Job,
     Organization,
     OrganizationMember,
@@ -18,6 +17,7 @@ from qfieldcloud.core.models import (
 )
 from qfieldcloud.core.tests.mixins import QfcContentFixtureMixin
 from qfieldcloud.core.tests.utils import set_subscription
+from qfieldcloud.delta.models import Delta
 from qfieldcloud.project.enums import ProjectCollaboratorRole
 from qfieldcloud.project.models import Project
 

@@ -51,7 +51,7 @@ CREATE OR REPLACE TEMPORARY VIEW debug_users_vw AS
                         PR.name AS role,
                         PR.origin AS role_origin
                     FROM
-                        core_project P2
+                        project_project P2
                     JOIN core_user U1 ON U1.id = P2.owner_id
                     LEFT JOIN projects_with_roles_vw PR ON PR.project_id = P2.id
                     WHERE PR.origin != 'public'
@@ -130,7 +130,7 @@ CREATE OR REPLACE TEMPORARY VIEW debug_projects_vw AS
         jsonb_pretty(J.jobs) AS jobs,
         jsonb_pretty(P.project_details) AS project_details
     FROM
-        core_project P
+        project_project P
         JOIN core_user U ON U.id = P.owner_id
         JOIN core_useraccount UA ON UA.user_id = U.id
         -- JOIN subscription_plan UAT ON UAT.id = UA.plan_id
@@ -206,8 +206,8 @@ CREATE OR REPLACE TEMPORARY VIEW debug_deltas_vw AS
         COALESCE(AJ.apply_jobs_count, 0) AS apply_jobs_count,
         jsonb_pretty(AJ.jobs) AS apply_jobs
     FROM
-        core_delta D
-        JOIN core_project P ON P.id = D.project_id
+        delta_delta D
+        JOIN project_project P ON P.id = D.project_id
         JOIN core_user U ON U.id = P.owner_id
         JOIN core_useraccount UA ON UA.user_id = U.id
         -- JOIN subscription_plan UAT ON UAT.id = UA.plan_id
@@ -232,7 +232,7 @@ CREATE OR REPLACE TEMPORARY VIEW debug_deltas_vw AS
                     J1.created_by_id AS apply_job_created_by_id
                 FROM core_applyjobdelta AJD
                 JOIN core_job J1 ON J1.id = AJD.apply_job_id
-                JOIN core_delta D1 ON D1.id = AJD.delta_id
+                JOIN delta_delta D1 ON D1.id = AJD.delta_id
                 JOIN core_user U1 ON U1.id = D1.created_by_id
             ) J2
             GROUP BY J2.project_id, J2.delta_id
@@ -287,7 +287,7 @@ CREATE OR REPLACE TEMPORARY VIEW debug_jobs_vw AS
 
     FROM
         core_job J
-        JOIN core_project P ON P.id = J.project_id
+        JOIN project_project P ON P.id = J.project_id
         JOIN core_user U ON U.id = P.owner_id
         JOIN core_useraccount UA ON UA.user_id = U.id
         -- JOIN subscription_plan UAT ON UAT.id = UA.plan_id
@@ -298,7 +298,7 @@ CREATE OR REPLACE TEMPORARY VIEW debug_jobs_vw AS
                 project_id,
                 COUNT(*) AS count,
                 jsonb_agg(id) AS delta_ids
-            FROM core_delta D
+            FROM delta_delta D
             GROUP BY project_id
         ) D ON D.project_id = J.project_id
     ORDER BY J.created_at DESC

@@ -8,7 +8,6 @@ from qfieldcloud.core.middleware.current_request import (
     cache_for_request,
 )
 from qfieldcloud.core.models import (
-    Delta,
     Job,
     Organization,
     OrganizationMember,
@@ -17,6 +16,7 @@ from qfieldcloud.core.models import (
     Team,
 )
 from qfieldcloud.core.models import User as QfcUser
+from qfieldcloud.delta.models import Delta
 from qfieldcloud.project.enums import ProjectCollaboratorRole, ProjectRoleOrigins
 from qfieldcloud.project.models import Project
 from qfieldcloud.subscription.exceptions import (
@@ -531,7 +531,7 @@ def can_create_delta(user: QfcUser, delta: Delta) -> bool:
         return True
 
     if user_has_project_roles(user, project, [ProjectCollaboratorRole.REPORTER]):
-        if delta.method == Delta.Method.Create:
+        if delta.method == Delta.Method.CREATE:
             return True
 
     return False

@@ -14,15 +14,17 @@ from drf_spectacular.utils import (
     extend_schema,
     extend_schema_view,
 )
+from rest_framework import generics, permissions, views
+from rest_framework.response import Response
+
 from qfieldcloud.core import exceptions, permissions_utils, utils
 from qfieldcloud.core.drf_utils import pagination
 from qfieldcloud.core.drf_utils.filters import QfcOrderingFilter
-from qfieldcloud.core.models import Delta, FaultyDeltaFile
-from qfieldcloud.core.serializers import DeltaSerializer
 from qfieldcloud.core.utils2 import jobs
+from qfieldcloud.delta.models import Delta, FaultyDeltaFile
+from qfieldcloud.delta.serializers import DeltaSerializer
+from qfieldcloud.delta.utils import get_deltafile_schema_validator
 from qfieldcloud.project.models import Project, get_slim_project_or_raise
-from rest_framework import generics, permissions, views
-from rest_framework.response import Response
 
 User = get_user_model()
 
@@ -87,7 +89,7 @@ class ListCreateDeltasView(generics.ListCreateAPIView):
                 exc.message = f"Deltafile is not a valid JSON document: {err}"
                 raise exc from err
 
-            utils.get_deltafile_schema_validator().validate(deltafile_json)
+            get_deltafile_schema_validator().validate(deltafile_json)
 
             deltafile_id = deltafile_json["id"]
             deltafile_projectid = deltafile_json["project"]

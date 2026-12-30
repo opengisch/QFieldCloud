@@ -7,6 +7,7 @@ from django.db.models import Q
 
 import qfieldcloud.core.models as models
 from qfieldcloud.core import exceptions
+from qfieldcloud.delta.models import Delta
 from qfieldcloud.project.models import Project, ProjectQueryset
 
 logger = logging.getLogger(__name__)
@@ -41,9 +42,9 @@ def apply_deltas(
     # 2. Check if there are any pending deltas.
     # We need to call .select_for_update() to make sure there would not be a concurrent
     # request that will try to apply these deltas.
-    pending_deltas = models.Delta.objects.select_for_update().filter(
+    pending_deltas = Delta.objects.select_for_update().filter(
         project=project,
-        last_status=models.Delta.Status.PENDING,
+        last_status=Delta.Status.PENDING,
     )
 
     # 2.1. Filter only the deltas of interest.
