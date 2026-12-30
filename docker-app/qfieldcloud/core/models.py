@@ -1288,6 +1288,15 @@ class Delta(models.Model):
         through="ApplyJobDelta",
     )
 
+    class Meta:
+        indexes = [
+            # Lets the active users query read only the index, not the table.
+            models.Index(
+                fields=["created_at", "created_by"],
+                name="core_delta_created_at_by_idx",
+            ),
+        ]
+
     def __str__(self):
         return str(self.id) + ", project: " + str(self.project.id)
 
@@ -1431,6 +1440,10 @@ class Job(models.Model):
             models.Index(fields=["status"], name="core_job_status_ce8f16d2"),
             models.Index(
                 fields=["container_id"], name="core_job_container_id_02ae8de4"
+            ),
+            # Lets the active users query read only the index, not the table.
+            models.Index(
+                fields=["created_at", "created_by"], name="core_job_created_at_by_idx"
             ),
         ]
 
