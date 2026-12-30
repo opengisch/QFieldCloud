@@ -3,7 +3,6 @@ from rest_framework.routers import DefaultRouter
 
 from qfieldcloud.core.views import (
     collaborators_views,
-    deltas_views,
     jobs_views,
     members_views,
     package_views,
@@ -13,6 +12,7 @@ from qfieldcloud.core.views import (
     users_views,
 )
 from qfieldcloud.core.views.accounts_views import resend_confirmation_email
+from qfieldcloud.delta.urls import urlpatterns as delta_urlpatterns
 from qfieldcloud.filestorage.urls import urlpatterns as filestorage_urlpatterns
 from qfieldcloud.project.urls import urlpatterns as project_urlpatterns
 from qfieldcloud.project.views import ListUserTagsView
@@ -34,6 +34,7 @@ urlpatterns = [
     *filestorage_urlpatterns,
     *subscription_urlpatterns,
     *project_urlpatterns,
+    *delta_urlpatterns,
     path("", include(router.urls)),
     path("users/", users_views.ListCreateUsersView.as_view()),
     path(
@@ -72,12 +73,6 @@ urlpatterns = [
         members_views.GetUpdateDestroyMemberView.as_view(),
     ),
     path("status/", status_views.APIStatusView.as_view()),
-    path("deltas/<uuid:projectid>/", deltas_views.ListCreateDeltasView.as_view()),
-    path(
-        "deltas/<uuid:projectid>/<uuid:deltafileid>/",
-        deltas_views.ListDeltasByDeltafileView.as_view(),
-    ),
-    path("deltas/apply/<uuid:projectid>/", deltas_views.ApplyView.as_view()),
     path(
         "organizations/<str:organization_name>/teams/",
         teams_views.TeamListCreateView.as_view(),
