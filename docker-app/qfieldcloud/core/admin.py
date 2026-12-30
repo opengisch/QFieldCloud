@@ -107,9 +107,10 @@ from qfieldcloud.core.models import (
     get_default_remaining_invitations,
 )
 from qfieldcloud.core.paginators import LargeTablePaginator
-from qfieldcloud.core.utils2 import delta_utils, jobs, pg_service_file
+from qfieldcloud.core.utils2 import jobs, pg_service_file
 from qfieldcloud.core.utils2.storage import format_storage_usage
 from qfieldcloud.delta.models import Delta, FaultyDeltaFile
+from qfieldcloud.delta.utils import generate_deltafile
 from qfieldcloud.project.models import Project
 from qfieldcloud.subscription.models import get_subscription_model
 
@@ -1592,7 +1593,7 @@ class JobAdmin(QFieldCloudModelAdmin):
             "content", flat=True
         )
         project_id = apply_job.project_id
-        deltafile = delta_utils.generate_deltafile(deltas_qs, project_id)
+        deltafile = generate_deltafile(deltas_qs, project_id)
 
         return JsonResponse(
             deltafile,
@@ -1804,7 +1805,7 @@ class DeltaAdmin(QFieldCloudModelAdmin):
 
         project_id = queryset[0].project_id
         deltas_qs = queryset.values_list("content", flat=True)
-        deltafile = delta_utils.generate_deltafile(deltas_qs, project_id)
+        deltafile = generate_deltafile(deltas_qs, project_id)
 
         return JsonResponse(
             deltafile,
