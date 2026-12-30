@@ -271,6 +271,7 @@ jobs:
           - subscription
           - core
           - project
+          - delta
           - filestorage
           - __flaky__
     continue-on-error: true
