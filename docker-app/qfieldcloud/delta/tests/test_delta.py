@@ -881,7 +881,7 @@ class QfcTestCase(QfcContentFixtureMixin, APITransactionTestCase):
     def test_push_delta_with_invalid_geometry_wkt_stores_null_geom(self):
         """Pushing deltas whose WKT PostGIS can't parse must not fail the upload.
 
-        The `core_delta` insert trigger converts each delta's WKT to `old_geom`/`new_geom`.
+        The `delta_delta` insert trigger converts each delta's WKT to `old_geom`/`new_geom`.
         If PostGIS raises there, the whole insert fails with a 500 and the client is
         left with a deltafile that can never be uploaded.
         """
