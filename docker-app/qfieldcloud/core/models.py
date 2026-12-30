@@ -1295,6 +1295,11 @@ class Delta(models.Model):
                 name="core_delta_created_at_by_idx",
             ),
             models.Index(fields=["last_status"], name="core_delta_last_status_idx"),
+            # Speeds up finding the deltas of a project in a given period.
+            models.Index(
+                fields=["project", "created_at"],
+                name="core_delta_project_created_idx",
+            ),
         ]
 
     def __str__(self):
