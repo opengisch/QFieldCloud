@@ -1260,7 +1260,6 @@ class Delta(models.Model):
         choices=Status.choices,
         default=Status.PENDING,
         max_length=32,
-        db_index=True,
     )
     last_feedback = JSONField(null=True)
     last_modified_pk = models.TextField(null=True)
@@ -1295,6 +1294,7 @@ class Delta(models.Model):
                 fields=["created_at", "created_by"],
                 name="core_delta_created_at_by_idx",
             ),
+            models.Index(fields=["last_status"], name="core_delta_last_status_idx"),
         ]
 
     def __str__(self):
