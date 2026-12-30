@@ -110,6 +110,7 @@ Or by creating `~/.pg_service.conf` in their user home directory and appending:
 host=localhost
 dbname=qfieldcloud_db
 user=qfieldcloud_db_admin
+# must match `HOST_POSTGRES_PORT` in `.env`
 port=5433
 password=3shJDd2r7Twwkehb
 sslmode=disable
@@ -118,6 +119,7 @@ sslmode=disable
 host=localhost
 dbname=test_qfieldcloud_db
 user=qfieldcloud_db_admin
+# must match `HOST_POSTGRES_PORT` in `.env.test`, or in `.env` if not set there
 port=5433
 password=3shJDd2r7Twwkehb
 sslmode=disable
