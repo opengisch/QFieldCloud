@@ -531,7 +531,7 @@ def can_create_delta(user: QfcUser, delta: Delta) -> bool:
         return True
 
     if user_has_project_roles(user, project, [ProjectCollaboratorRole.REPORTER]):
-        if delta.method == Delta.Method.Create:
+        if delta.method == Delta.Method.CREATE:
             return True
 
     return False

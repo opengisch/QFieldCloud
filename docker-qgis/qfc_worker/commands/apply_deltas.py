@@ -6,7 +6,7 @@ import logging
 import os
 import re
 from collections.abc import Callable
-from enum import Enum
+from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, TypedDict, cast
@@ -69,39 +69,27 @@ class DeltaOptions(BaseOptions):
     transaction: bool
 
 
-class DeltaMethod(str, Enum):
-    def __str__(self):
-        return str(self.value)
-
+class DeltaMethod(StrEnum):
     CREATE = "create"
     PATCH = "patch"
     DELETE = "delete"
 
 
-class DeltaErrorType(str, Enum):
-    def __str__(self):
-        return str(self.value)
-
-    Error = "ERROR"
+class DeltaErrorType(StrEnum):
+    ERROR = "ERROR"
     IO = "IO"
-    Conflict = "CONFLICT"
+    CONFLICT = "CONFLICT"
 
 
-class DeltaStatus(str, Enum):
-    def __str__(self):
-        return str(self.value)
-
-    Applied = "status_applied"
-    Conflict = "status_conflict"
-    ApplyFailed = "status_apply_failed"
-    UnknownError = "status_unknown_error"
+class DeltaStatus(StrEnum):
+    APPLIED = "status_applied"
+    CONFLICT = "status_conflict"
+    APPLY_FAILED = "status_apply_failed"
+    UNKNOWN_ERROR = "status_unknown_error"
 
 
-class UniqueConstraintDeltaBehavior(str, Enum):
+class UniqueConstraintDeltaBehavior(StrEnum):
     """Needs to be kept in sync with the `Project` Django model's unique constraint behavior."""
-
-    def __str__(self):
-        return str(self.value)
 
     CREATE_CONFLICT = "create_conflict"
     QGIS_DEFAULT = "qgis_default"
@@ -154,7 +142,7 @@ class DeltaError(Exception):
     def __init__(
         self,
         msg: str,
-        e_type: DeltaErrorType = DeltaErrorType.Error,
+        e_type: DeltaErrorType = DeltaErrorType.ERROR,
         delta_file_id: str | None = None,
         layer_id: str | None = None,
         delta_idx: int | None = None,
@@ -429,7 +417,7 @@ def apply_deltas_without_transaction(
 
     # apply deltas on each individual layer
     for idx, delta in enumerate(delta_file.deltas):
-        delta_status = DeltaStatus.Applied
+        delta_status = DeltaStatus.APPLIED
         layer_id: str = delta.get("sourceLayerId", "")
         layer: QgsVectorLayer = project.mapLayer(layer_id)
         feature = QgsFeature()
@@ -580,11 +568,11 @@ def apply_deltas_without_transaction(
             err.feature_pk = err.feature_pk or delta.get("sourcePk")
             err.method = err.method or delta.get("method")
 
-            if err.e_type == DeltaErrorType.Conflict:
-                delta_status = DeltaStatus.Conflict
+            if err.e_type == DeltaErrorType.CONFLICT:
+                delta_status = DeltaStatus.CONFLICT
                 logger.warning(f"Conflicts while applying a single delta: {err}")
             else:
-                delta_status = DeltaStatus.ApplyFailed
+                delta_status = DeltaStatus.APPLY_FAILED
                 logger.warning(f"Error while applying a single delta: {err}")
 
             if layer is not None and not layer.rollBack():
@@ -608,7 +596,7 @@ def apply_deltas_without_transaction(
                 }
             )
         except Exception as err:
-            delta_status = DeltaStatus.UnknownError
+            delta_status = DeltaStatus.UNKNOWN_ERROR
             delta_log.append(
                 {
                     "msg": str(err),
@@ -938,7 +926,7 @@ def patch_feature(
             raise DeltaError(
                 "There are conflicts with the already existing feature!",
                 conflicts=conflicts,
-                e_type=DeltaErrorType.Conflict,
+                e_type=DeltaErrorType.CONFLICT,
             )
 
     if (
@@ -1048,7 +1036,7 @@ def delete_feature(
             raise DeltaError(
                 "There are conflicts with the already existing feature!",
                 conflicts=conflicts,
-                e_type=DeltaErrorType.Conflict,
+                e_type=DeltaErrorType.CONFLICT,
             )
 
     if not layer.deleteFeature(old_feature.id()):
@@ -1172,7 +1160,7 @@ def check_unique_constraint_conflicts(
         raise DeltaError(
             "There are unique constraint conflicts with already existing features!",
             conflicts=conflicts,
-            e_type=DeltaErrorType.Conflict,
+            e_type=DeltaErrorType.CONFLICT,
         )
 
 

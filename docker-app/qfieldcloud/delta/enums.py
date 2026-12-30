@@ -1,13 +1,13 @@
-from enum import Enum
+from enum import StrEnum
 
 from django.db import models
 from django.utils.translation import gettext as _
 
 
-class DeltaMethod(str, Enum):
-    Create = "create"
-    Delete = "delete"
-    Patch = "patch"
+class DeltaMethod(StrEnum):
+    CREATE = "create"
+    DELETE = "delete"
+    PATCH = "patch"
 
 
 class DeltaStatus(models.TextChoices):
