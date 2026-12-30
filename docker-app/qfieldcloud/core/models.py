@@ -1260,7 +1260,6 @@ class Delta(models.Model):
         choices=Status.choices,
         default=Status.PENDING,
         max_length=32,
-        db_index=True,
     )
     last_feedback = JSONField(null=True)
     last_modified_pk = models.TextField(null=True)
@@ -1271,7 +1270,7 @@ class Delta(models.Model):
         null=True,
         blank=True,
     )
-    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True, db_index=True)
     created_by = models.ForeignKey(
         User,
@@ -1287,6 +1286,21 @@ class Delta(models.Model):
         to="ApplyJob",
         through="ApplyJobDelta",
     )
+
+    class Meta:
+        indexes = [
+            # Lets the active users query read only the index, not the table.
+            models.Index(
+                fields=["created_at", "created_by"],
+                name="core_delta_created_at_by_idx",
+            ),
+            models.Index(fields=["last_status"], name="core_delta_last_status_idx"),
+            # Speeds up finding the deltas of a project in a given period.
+            models.Index(
+                fields=["project", "created_at"],
+                name="core_delta_project_created_idx",
+            ),
+        ]
 
     def __str__(self):
         return str(self.id) + ", project: " + str(self.project.id)
@@ -1414,7 +1428,7 @@ class Job(models.Model):
         null=True,
         blank=True,
     )
-    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True, db_index=True)
     started_at = models.DateTimeField(blank=True, null=True, editable=False)
     finished_at = models.DateTimeField(blank=True, null=True, editable=False)
@@ -1431,6 +1445,10 @@ class Job(models.Model):
             models.Index(fields=["status"], name="core_job_status_ce8f16d2"),
             models.Index(
                 fields=["container_id"], name="core_job_container_id_02ae8de4"
+            ),
+            # Lets the active users query read only the index, not the table.
+            models.Index(
+                fields=["created_at", "created_by"], name="core_job_created_at_by_idx"
             ),
         ]
 
